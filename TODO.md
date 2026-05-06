@@ -1,0 +1,30 @@
+# TODO List
+
+- [x] Define extension structure.
+- [x] Implement UI for step reporting.
+- [x] Implement content script logic for field detection.
+- [x] Research and implement new design specs (Claude style).
+- [x] Support Light/Dark mode themes.
+- [x] Implement manual step execution control.
+- [x] Fix field overwriting and collision issues.
+- [x] Ensure robust handling of collapsed/modal UI elements.
+- [x] Finalize documentation and build utility.
+- [x] Deliver final project ZIP.
+- [x] Fine-tune Speaker settings trailing delay to 70% (1050ms).
+- [x] Implement isGlobalProcessing lock in popup.js to prevent race conditions.
+- [x] Refine _contextActive state management to verify successful message responses.
+- [x] Add retry loops for elements in content.js (Close button, Select chips, Voice cards).
+- [x] Refactor Model settings context opener to use openModelSettings.
+- [x] Verify fix for Temperature setting in child-only execution mode.
+- [x] Remove redundant setTimeout calls in popup.js for faster child execution.
+- [x] Ensure all animation delays are managed within content.js handlers.
+- [x] Refine 'Optimize' logic to exclude segments within \(.*Note :.*\) from pattern matching.
+- [x] Implement detailed console.error logging for the optimization process steps.
+- [x] Re-position 'Start Automation' button to the top of the automation tab.
+- [x] Adjust spacing for top-positioned button to maintain DESIGN.md compliance.
+- [x] Fix 'Set Model' step to automatically switch to Gemini 2.5 Pro Preview TTS using GUI.
+- [x] Update checkModel handler with Drawer-Filter-Select automation logic.
+- [x] Restructure 'Set Model' as a Nested Parent within 'Prerequisite Check'.
+- [x] Ensure double-nested UI hierarchy is correctly rendered in popup.html.
+- [x] Implement URL-first priority for model switching in content.js.
+- [x] Remove redundant setTimeout calls between model selection child steps.

@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      /* Light Mode (Default) */
+      --color-primary: #cc785c;
+      --color-primary-active: #a9583e;
+      --color-canvas: #faf9f5;
+      --color-surface-card: #efe9de;
+      --color-ink: #141413;
+      --color-body: #3d3d3a;
+      --color-muted: #6c6a64;
+      --color-hairline: #e6dfd8;
+      --color-success: #5db872;
+      --color-error: #c64545;
+      --font-serif: 'Cormorant Garamond', serif;
+      --font-sans: 'Inter', sans-serif;
+      --rounded-md: 8px;
+      --rounded-lg: 12px;
+      --rounded-pill: 9999px;
+    }
+
+    body.dark-mode {
+      --color-canvas: #181715;
+      --color-surface-card: #252320;
+      --color-ink: #faf9f5;
+      --color-body: #a09d96;
+      --color-muted: #8e8b82;
+      --color-hairline: #3d3d3a;
+    }
+
+    body {
+      width: 360px;
+      margin: 0;
+      padding: 24px;
+      background-color: var(--color-canvas);
+      color: var(--color-ink);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.55;
+      transition: background-color 0.3s ease, color 0.3s ease;
+    }
+
+    .header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--color-hairline);
+      padding-bottom: 12px;
+    }
+
+    h3 {
+      font-family: var(--font-serif);
+      font-size: 24px;
+      font-weight: 500;
+      margin: 0;
+      letter-spacing: -0.02em;
+    }
+
+    /* Toggle Switch */
+    .theme-switch-wrapper {
+      display: flex;
+      align-items: center;
+    }
+
+    .theme-switch {
+      display: inline-block;
+      height: 20px;
+      position: relative;
+      width: 40px;
+    }
+
+    .theme-switch input {
+      display: none;
+    }
+
+    .slider {
+      background-color: var(--color-hairline);
+      bottom: 0;
+      cursor: pointer;
+      left: 0;
+      position: absolute;
+      right: 0;
+      top: 0;
+      transition: .4s;
+      border-radius: 34px;
+    }
+
+    .slider:before {
+      background-color: white;
+      bottom: 2px;
+      content: "";
+      height: 16px;
+      left: 2px;
+      position: absolute;
+      transition: .4s;
+      width: 16px;
+      border-radius: 50%;
+    }
+
+    input:checked + .slider {
+      background-color: var(--color-primary);
+    }
+
+    input:checked + .slider:before {
+      transform: translateX(20px);
+    }
+
+    .steps-container {
+      display: flex;
+      flex-direction: column;
+      gap: 12px; /* Gap between top-level siblings */
+    }
+
+    .step-card {
+      background-color: var(--color-surface-card);
+      border-radius: var(--rounded-lg);
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: transform 0.2s ease, background-color 0.2s ease;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+
+    .step-card:hover {
+      background-color: var(--color-hairline);
+    }
+
+    .step-card.active {
+      border-color: var(--color-primary);
+      transform: scale(1.01);
+    }
+
+    .step-card.disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* Nested Steps Hierarchy & Grouping */
+    .children-container {
+      margin-left: 20px;
+      margin-top: -6px; /* Pull closer to immediate parent */
+      margin-bottom: 6px; /* Push away from next group */
+      display: flex;
+      flex-direction: column;
+      gap: 6px; /* Tight internal grouping */
+      border-left: 1px solid var(--color-hairline);
+      padding-left: 16px;
+    }
+
+    /* Fix: Prevent nested containers from inheriting negative margin and overlapping */
+    .children-container .children-container {
+      margin-top: 0;
+      margin-bottom: 2px;
+    }
+
+    .step-card.child {
+      padding: 10px 16px;
+      background-color: transparent;
+      border: 1px solid var(--color-hairline);
+    }
+
+    .step-card.child .step-name {
+      font-size: 13px;
+    }
+
+    .step-card.child .status {
+      font-size: 10px;
+      padding: 2px 8px;
+    }
+
+    .step-info {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .step-name {
+      font-weight: 500;
+      font-size: 15px;
+    }
+
+    .status {
+      font-size: 11px;
+      font-weight: 500;
+      padding: 4px 12px;
+      border-radius: var(--rounded-pill);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .status.pending { background-color: var(--color-canvas); color: var(--color-muted); }
+    .status.processing { background-color: var(--color-primary); color: white; }
+    .status.success { background-color: var(--color-success); color: white; }
+    .status.failure { background-color: var(--color-error); color: white; }
+
+    .parent-action-badge {
+      font-size: 9px;
+      font-weight: 700;
+      color: var(--color-primary);
+      text-transform: uppercase;
+      margin-left: 6px;
+      padding: 1px 4px;
+      border: 1px solid var(--color-primary);
+      border-radius: 4px;
+      vertical-align: middle;
+    }
+
+    #start-btn {
+      width: 100%;
+      margin-bottom: 24px;
+      padding: 12px 20px;
+      background-color: var(--color-primary);
+      color: white;
+      border: none;
+      border-radius: var(--rounded-md);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.2s ease;
+    }
+
+    #start-btn:hover { background-color: var(--color-primary-active); }
+    #start-btn:active { transform: scale(0.98); }
+
+    #clipboard-area {
+      display: none;
+      margin-top: 24px;
+      padding: 16px;
+      background-color: var(--color-surface-card);
+      border-radius: var(--rounded-lg);
+      border: 1px dashed var(--color-primary);
+    }
+
+    #clipboard-area p {
+      margin: 0 0 10px 0;
+      font-size: 13px;
+      color: var(--color-primary);
+      font-weight: 500;
+    }
+
+    textarea {
+      width: 100%;
+      height: 80px;
+      padding: 10px;
+      border: 1px solid var(--color-hairline);
+      border-radius: var(--rounded-md);
+      background-color: var(--color-canvas);
+      color: var(--color-ink);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      resize: none;
+      box-sizing: border-box;
+    }
+
+    #copy-btn {
+      width: 100%;
+      margin-top: 10px;
+      padding: 8px;
+      background-color: transparent;
+      color: var(--color-primary);
+      border: 1px solid var(--color-primary);
+      border-radius: var(--rounded-md);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    #copy-btn:hover { background-color: rgba(204, 120, 92, 0.1); }
+
+    /* Tabs */
+    .tabs-nav {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--color-hairline);
+      padding-bottom: 4px;
+    }
+
+    .tab-btn {
+      padding: 6px 12px;
+      background: none;
+      border: none;
+      color: var(--color-muted);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: color 0.2s, border-color 0.2s;
+    }
+
+    .tab-btn.active {
+      color: var(--color-primary);
+      border-bottom-color: var(--color-primary);
+    }
+
+    .tab-content {
+      display: none;
+    }
+
+    .tab-content.active {
+      display: block;
+    }
+
+    /* Editor Groups */
+    .editor-group {
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px dashed var(--color-hairline);
+    }
+
+    .editor-group:last-child {
+      border-bottom: none;
+    }
+
+    .group-title {
+      font-family: var(--font-serif);
+      font-size: 18px;
+      color: var(--color-primary);
+      margin-bottom: 12px;
+      display: block;
+    }
+
+    .editor-item {
+      margin-bottom: 16px;
+    }
+
+    .editor-item label {
+      display: block;
+      margin-bottom: 6px;
+      font-weight: 500;
+      font-size: 12px;
+      color: var(--color-muted);
+    }
+
+    .slider-container {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .slider-container input[type="range"] {
+      flex: 1;
+      height: 6px;
+      background: var(--color-hairline);
+      border-radius: var(--rounded-pill);
+      appearance: none;
+      outline: none;
+    }
+
+    .slider-container input[type="range"]::-webkit-slider-thumb {
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      background: var(--color-primary);
+      border-radius: 50%;
+      cursor: pointer;
+      border: 2px solid var(--color-canvas);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+
+    .temp-val {
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--color-primary);
+      min-width: 24px;
+    }
+
+    .editor-item input[type="text"] {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid var(--color-hairline);
+      border-radius: var(--rounded-md);
+      background-color: var(--color-canvas);
+      color: var(--color-ink);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      box-sizing: border-box;
+    }
+
+    /* Optimizer */
+    .opt-card {
+      background-color: var(--color-surface-card);
+      border-radius: var(--rounded-lg);
+      padding: 16px;
+      margin-bottom: 12px;
+      position: relative;
+    }
+
+    .opt-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .opt-title {
+      font-weight: 500;
+      font-size: 14px;
+      display: block;
+    }
+
+    .opt-status-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: var(--rounded-pill);
+      text-transform: uppercase;
+    }
+
+    .status-optimized { background-color: var(--color-success); color: white; }
+    .status-dirty { background-color: var(--color-error); color: white; }
+    .status-unknown { background-color: var(--color-hairline); color: var(--color-muted); }
+
+    .unused-list {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 16px 0;
+      max-height: 120px;
+      overflow-y: auto;
+    }
+
+    .unused-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      margin-bottom: 4px;
+      color: var(--color-body);
+    }
+
+    .unused-item::before {
+      content: "•";
+      color: var(--color-primary);
+    }
+
+    .opt-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    #check-opt-btn {
+      flex: 1;
+      padding: 10px;
+      background-color: var(--color-primary);
+      color: white;
+      border: none;
+      border-radius: var(--rounded-md);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    #apply-opt-btn {
+      flex: 1;
+      padding: 10px;
+      background-color: var(--color-success);
+      color: white;
+      border: none;
+      border-radius: var(--rounded-md);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    #restore-opt-btn {
+      flex: 1;
+      padding: 10px;
+      background-color: transparent;
+      color: var(--color-muted);
+      border: 1px solid var(--color-hairline);
+      border-radius: var(--rounded-md);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    #restore-opt-btn:hover {
+      background-color: var(--color-hairline);
+      color: var(--color-ink);
+    }
+
+    .opt-hint {
+      font-size: 11px;
+      color: var(--color-muted);
+      margin-top: 8px;
+      line-height: 1.4;
+      font-style: italic;
+    }
+  </style>
+</head>
+<body>
+  <div class="header-row">
+    <h3>AI Studio Setter</h3>
+    <div class="theme-switch-wrapper">
+      <label class="theme-switch" for="checkbox">
+        <input type="checkbox" id="checkbox" />
+        <div class="slider"></div>
+      </label>
+    </div>
+  </div>
+
+  <div class="tabs-nav">
+    <button class="tab-btn active" data-tab="automation">Run</button>
+    <button class="tab-btn" data-tab="editor">Edit</button>
+    <button class="tab-btn" data-tab="optimizer">Optimize</button>
+  </div>
+  
+  <div id="automation" class="tab-content active">
+    <button id="start-btn">Start Automation</button>
+
+    <div class="steps-container">
+      <!-- Prerequisite Check Parent -->
+      <div class="step-card" id="step-precheck-parent">
+        <div class="step-info">
+          <span class="step-name">Prerequisite Check</span>
+        </div>
+        <span class="status pending">Pending</span>
+      </div>
+      <div class="children-container">
+        <div class="step-card child" id="step-tab">
+          <div class="step-info">
+            <span class="step-name">Is on AI Studio?</span>
+          </div>
+          <span class="status pending">Pending</span>
+        </div>
+
+        <!-- Nested Model Selection Parent (Actionable) -->
+        <div class="step-card child" id="step-model-selector-parent">
+          <div class="step-info">
+            <span class="step-name">Set Model</span>
+          </div>
+          <span class="status pending">Pending</span>
+        </div>
+        <div class="children-container">
+          <div class="step-card child" id="step-model-filter">
+            <div class="step-info">
+              <span class="step-name">Filter Audio Models</span>
+            </div>
+            <span class="status pending">Pending</span>
+          </div>
+          <div class="step-card child" id="step-model-select">
+            <div class="step-info">
+              <span class="step-name">Select TTS Model</span>
+            </div>
+            <span class="status pending">Pending</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Base Settings Parent -->
+      <div class="step-card" id="step-base-parent">
+        <div class="step-info">
+          <span class="step-name">Base Settings</span>
+        </div>
+        <span class="status pending">Pending</span>
+      </div>
+      <div class="children-container">
+        <div class="step-card child" id="step-scene">
+          <div class="step-info">
+            <span class="step-name">Set Scene</span>
+          </div>
+          <span class="status pending">Pending</span>
+        </div>
+        <div class="step-card child" id="step-context">
+          <div class="step-info">
+            <span class="step-name">Set Sample Context</span>
+          </div>
+          <span class="status pending">Pending</span>
+        </div>
+      </div>
+
+      <!-- Model Settings Parent -->
+      <div class="step-card" id="step-model-parent">
+        <div class="step-info">
+          <span class="step-name">Model Settings</span>
+        </div>
+        <span class="status pending">Pending</span>
+      </div>
+      <div class="children-container">
+        <div class="step-card child" id="step-temp">
+          <div class="step-info">
+            <span class="step-name">Set Temperature</span>
+          </div>
+          <span class="status pending">Pending</span>
+        </div>
+      </div>
+
+      <!-- Speaker Settings Parent -->
+      <div class="step-card" id="step-speaker-parent">
+        <div class="step-info">
+          <span class="step-name">Speaker Settings</span>
+        </div>
+        <span class="status pending">Pending</span>
+      </div>
+      <div class="children-container">
+        <div class="step-card child" id="step-audio">
+          <div class="step-info">
+            <span class="step-name">Set Audio Profile</span>
+          </div>
+          <span class="status pending">Pending</span>
+        </div>
+        <div class="step-card child" id="step-director">
+          <div class="step-info">
+            <span class="step-name">Set Director's Note</span>
+          </div>
+          <span class="status pending">Pending</span>
+        </div>
+        <div class="step-card child" id="step-voice">
+          <div class="step-info">
+            <span class="step-name">Set Voice</span>
+          </div>
+          <span class="status pending">Pending</span>
+        </div>
+      </div>
+
+      <div class="step-card" id="step-text">
+        <div class="step-info">
+          <span class="step-name">Insert TTS Sample</span>
+        </div>
+        <span class="status pending">Pending</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="editor" class="tab-content">
+    <div class="editor-group">
+      <span class="group-title">Base Settings</span>
+      <div class="editor-item">
+        <label>Scene</label>
+        <textarea id="edit-scene"></textarea>
+      </div>
+      <div class="editor-item">
+        <label>Sample Context</label>
+        <textarea id="edit-context"></textarea>
+      </div>
+      <div class="editor-item">
+        <label>Input Text</label>
+        <textarea id="edit-text"></textarea>
+      </div>
+    </div>
+
+    <div class="editor-group">
+      <span class="group-title">Model Settings (Collapsible)</span>
+      <div class="editor-item">
+        <label>Temperature</label>
+        <div class="slider-container">
+          <input type="range" id="edit-temp" min="0" max="2" step="0.1" value="1.0">
+          <span class="temp-val" id="temp-display">1.0</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="editor-group">
+      <span class="group-title">Speaker Settings (Drawer)</span>
+      <div class="editor-item">
+        <label>Audio Profile</label>
+        <textarea id="edit-audio"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <div id="optimizer" class="tab-content">
+    <div class="opt-card">
+      <div class="opt-header">
+        <span class="opt-title">Pronunciation Rules</span>
+        <span id="opt-status" class="opt-status-badge status-unknown">Unknown</span>
+      </div>
+      
+      <div id="opt-empty-msg" style="font-size: 13px; color: var(--color-muted); margin-bottom: 12px;">Click 'Check' to scan current page rules.</div>
+      <ul class="unused-list" id="unused-rules"></ul>
+      
+      <div class="opt-actions">
+        <button id="check-opt-btn">Check</button>
+        <button id="apply-opt-btn" style="display: none;">Optimize</button>
+        <button id="restore-opt-btn">Restore All</button>
+      </div>
+      <div id="opt-hint" class="opt-hint" style="display: none;">
+        Note: Rules were optimized for a different text. Re-check recommended.
+      </div>
+    </div>
+    <p style="font-size: 12px; color: var(--color-muted); line-height: 1.4; margin-top: 16px;">
+      <b>Check</b>: Opens Speaker settings to read rules from the page.<br>
+      <b>Optimize</b>: Removes rules not found in current Input Text.<br>
+      <b>Restore All</b>: Re-applies the full Audio Profile from Edit tab.
+    </p>
+  </div>
+  
+  <div id="clipboard-area">
+    <p>Manual Action Required</p>
+    <textarea id="copy-text" readonly></textarea>
+    <button id="copy-btn">Copy to Clipboard</button>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "AI Studio Setter",
+  "version": "1.0",
+  "description": "Automates Google AI Studio Speech Generation settings.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "clipboardWrite",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://aistudio.google.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["https://aistudio.google.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  }
+}
