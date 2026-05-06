@@ -203,7 +203,7 @@ function scanUnusedRules(audioProfileToScan, pageText) {
   unusedListEl.innerHTML = '';
   unusedRuleLines = [];
   
-  // 1. Check for text mismatch first (Source: Page)
+  // 1. Check for text mismatch first
   if (lastOptimizedText && pageText !== lastOptimizedText) {
     updateOptStatusUI('dirty');
     return;
@@ -226,9 +226,17 @@ function scanUnusedRules(audioProfileToScan, pageText) {
         const word = match[1].trim();
         if (!cleanedText.includes(word)) {
           unusedRuleLines.push({ index, word, line });
+          
           const li = document.createElement('li');
           li.className = 'unused-item';
-          li.textContent = word;
+          li.id = `rule-item-${unusedRuleLines.length - 1}`;
+          
+          li.innerHTML = `
+            <div class="rule-name-wrapper">
+              <span>${word}</span>
+            </div>
+            <span class="rule-status detected">Detected</span>
+          `;
           unusedListEl.appendChild(li);
         }
       }
@@ -274,29 +282,67 @@ document.getElementById('apply-opt-btn').addEventListener('click', async () => {
   applyBtn.textContent = 'Optimizing...';
   
   try {
-    // 1. Get current page text to "lock in" the optimization target
-    const pageData = await chrome.tabs.sendMessage(tab.id, { action: 'getOptimizerPageState' });
-    if (!pageData || !pageData.success) throw new Error("Could not verify page text before optimization.");
+    // 1. OPEN DRAWER ONCE
+    await chrome.tabs.sendMessage(tab.id, { action: 'ensureSpeakerPanelOpen' });
 
-    const response = await chrome.tabs.sendMessage(tab.id, { 
-      action: 'optimizePageAudio', 
-      data: { inputText: pageData.pageText } 
-    });
+    // 2. READ DATA IN OPEN DRAWER
+    const pageData = await chrome.tabs.sendMessage(tab.id, { action: 'peekSpeakerDrawerData' });
+    if (!pageData || !pageData.success) throw new Error("Could not read profile from drawer.");
 
-    if (response.success) {
-      lastOptimizedText = pageData.pageText;
-      chrome.storage.local.set({ lastOptimizedText });
+    const audioProfile = pageData.audioProfile;
+    const lines = audioProfile.split('\n');
+    let resultLines = [];
+    let inRules = false;
+
+    // 3. GET PAGE TEXT (DEDICATED ACTION THAT DOES NOT CLOSE DRAWER)
+    const textState = await chrome.tabs.sendMessage(tab.id, { action: 'getPageText' });
+    const cleanedText = (textState.pageText || "").replace(/\([^)]*Note\s*:[^)]*\)/gi, "");
+
+    // 4. UPDATE UI FOR EACH RULE SEQUENTIALLY
+    for (let i = 0; i < unusedRuleLines.length; i++) {
+      const item = document.getElementById(`rule-item-${i}`);
+      const status = item.querySelector('.rule-status');
+      status.textContent = 'Processing';
+      status.className = 'rule-status processing';
       
-      // Final re-scan to confirm
-      const finalCheck = await chrome.tabs.sendMessage(tab.id, { action: 'getOptimizerPageState' });
-      if (finalCheck && finalCheck.success) {
-        scanUnusedRules(finalCheck.audioProfile, finalCheck.pageText);
-      }
-    } else {
-      alert('Optimization failed: ' + (response.error || 'Unknown error'));
+      await new Promise(r => setTimeout(r, 400)); // Visual pipeline feel
+      
+      status.textContent = 'Deleted';
+      status.className = 'rule-status deleted';
     }
+
+    // 5. PERFORM ACTUAL FILTERING
+    for (let line of lines) {
+      if (line.includes('Pronunciation Rules')) inRules = true;
+      else if (inRules && line.startsWith('Audio Quality')) inRules = false;
+
+      if (inRules && line.trim().startsWith('- ')) {
+        const match = line.match(/^- ([^:]+):/);
+        if (match) {
+          const word = match[1].trim();
+          if (!cleanedText.includes(word)) continue; 
+        }
+      }
+      resultLines.push(line);
+    }
+
+    // 6. WRITE DATA IN OPEN DRAWER
+    const finalOutput = resultLines.join('\n');
+    await chrome.tabs.sendMessage(tab.id, { action: 'setSpeakerDrawerData', data: finalOutput });
+
+    // 7. RECORD STATE & CLOSE
+    lastOptimizedText = textState.pageText;
+    chrome.storage.local.set({ lastOptimizedText });
+    
+    await new Promise(r => setTimeout(r, 600));
+    await chrome.tabs.sendMessage(tab.id, { action: 'closeSpeakerPanel' });
+    
+    updateOptStatusUI('optimized');
+    applyBtn.style.display = 'none';
+
   } catch (e) {
     alert('Error: ' + e.message);
+    await chrome.tabs.sendMessage(tab.id, { action: 'closeSpeakerPanel' });
   } finally {
     applyBtn.disabled = false;
     applyBtn.textContent = 'Optimize';

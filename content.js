@@ -203,6 +203,43 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       return { success: false, error: "Enceladus voice card not found." };
     },
 
+    peekSpeakerDrawerData: async () => {
+      // Assumes drawer is already open
+      const section = Array.from(document.querySelectorAll('section.audio-profile-section, section'))
+        .find(s => s.textContent.includes("Audio Profile"));
+      const textarea = section?.querySelector('textarea');
+      if (!textarea) return { success: false, error: "Audio Profile textarea not found in open drawer." };
+      return { success: true, audioProfile: textarea.value };
+    },
+
+    setSpeakerDrawerData: async (data) => {
+      // Assumes drawer is already open
+      const section = Array.from(document.querySelectorAll('section.audio-profile-section, section'))
+        .find(s => s.textContent.includes("Audio Profile"));
+      const textarea = section?.querySelector('textarea');
+      if (!textarea) return { success: false, error: "Audio Profile textarea not found in open drawer." };
+      return { success: await injectValue(textarea, data) };
+    },
+
+    getPageText: async () => {
+      const textareas = Array.from(document.querySelectorAll('textarea'))
+        .filter(t => isVisible(t) && !t.closest('mat-dialog-container, .mdc-dialog'));
+      
+      const sceneEl = findElementByLabel(["Scene", "장면"]);
+      const contextEl = findElementByLabel(["Sample context", "샘플 컨텍스트"]);
+      
+      const candidates = textareas.filter(t => t !== sceneEl && t !== contextEl);
+      const mainArea = candidates.length > 0 
+        ? candidates.reduce((prev, current) => {
+            const prevLen = (prev.value?.length || 0) + (prev.placeholder?.length || 0);
+            const currLen = (current.value?.length || 0) + (current.placeholder?.length || 0);
+            return prevLen < currLen ? current : prev;
+          })
+        : null;
+
+      return { success: true, pageText: mainArea ? mainArea.value : "" };
+    },
+
     getOptimizerPageState: async () => {
       // Get the main TTS text from the page first
       const textareas = Array.from(document.querySelectorAll('textarea'))
@@ -211,10 +248,14 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       const sceneEl = findElementByLabel(["Scene", "장면"]);
       const contextEl = findElementByLabel(["Sample context", "샘플 컨텍스트"]);
       
-      const mainArea = textareas.filter(t => t !== sceneEl && t !== contextEl)
-        .reduce((prev, current) => 
-          (prev.value.length + prev.placeholder.length < current.value.length + current.placeholder.length) ? current : prev
-        , null);
+      const candidates = textareas.filter(t => t !== sceneEl && t !== contextEl);
+      const mainArea = candidates.length > 0 
+        ? candidates.reduce((prev, current) => {
+            const prevLen = (prev.value?.length || 0) + (prev.placeholder?.length || 0);
+            const currLen = (current.value?.length || 0) + (current.placeholder?.length || 0);
+            return prevLen < currLen ? current : prev;
+          })
+        : null;
 
       const pageText = mainArea ? mainArea.value : "";
 
@@ -282,10 +323,14 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       const sceneEl = findElementByLabel(["Scene", "장면"]);
       const contextEl = findElementByLabel(["Sample context", "샘플 컨텍스트"]);
       
-      const mainArea = textareas.filter(t => t !== sceneEl && t !== contextEl)
-        .reduce((prev, current) => 
-          (prev.value.length + prev.placeholder.length < current.value.length + current.placeholder.length) ? current : prev
-        );
+      const candidates = textareas.filter(t => t !== sceneEl && t !== contextEl);
+      const mainArea = candidates.length > 0 
+        ? candidates.reduce((prev, current) => {
+            const prevLen = (prev.value?.length || 0) + (prev.placeholder?.length || 0);
+            const currLen = (current.value?.length || 0) + (current.placeholder?.length || 0);
+            return prevLen < currLen ? current : prev;
+          })
+        : null;
 
       if (mainArea) return { success: await injectValue(mainArea, data) };
       return { success: false };

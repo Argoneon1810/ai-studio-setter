@@ -432,17 +432,40 @@
 
     .unused-item {
       display: flex;
+      justify-content: space-between;
       align-items: center;
       gap: 8px;
       font-size: 13px;
-      margin-bottom: 4px;
+      margin-bottom: 6px;
       color: var(--color-body);
+      padding: 4px 8px;
+      background: var(--color-canvas);
+      border-radius: 6px;
     }
 
-    .unused-item::before {
+    .rule-name-wrapper {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .rule-name-wrapper::before {
       content: "•";
       color: var(--color-primary);
     }
+
+    .rule-status {
+      font-size: 9px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+    }
+
+    .rule-status.detected { background-color: var(--color-hairline); color: var(--color-muted); }
+    .rule-status.processing { background-color: var(--color-primary); color: white; }
+    .rule-status.deleted { background-color: var(--color-success); color: white; }
 
     .opt-actions {
       display: flex;
