@@ -27,3 +27,29 @@
 - [x] Removed redundant delays between child steps in the Model Selector sequence.
 - [x] Re-positioned 'Start Automation' button to the top with editorial spacing (DESIGN.md compliant).
 - [x] Cleaned up debug logs from content.js for production.
+- [x] Fixed unconditional bottom margin issue by implementing conditional `has-clipboard` class.
+- [x] Increased popup dimensions to 420x700px for better visibility.
+- [x] Adjusted Manual Action Required view height and body padding-bottom (240px) to prevent overlapping.
+
+## 2026-05-08
+- [x] Extracted hardcoded configuration into `default_setting.json`.
+- [x] Implemented settings management logic in `popup.js` (Initialize -> Merge -> Update).
+- [x] Added Backup (Download) functionality with custom JSON metadata validation.
+- [x] Added Restore (Upload) functionality with user confirmation and format validation.
+- [x] Added Reset functionality to clear custom overrides and revert to defaults.
+- [x] Updated `manifest.json` with `downloads` permission.
+- [x] Enhanced Settings tab UI with management buttons and instructional hints.
+- [x] Updated `build_zip.py` to include `default_setting.json` and `HOW_TO_USE.md`.
+- [x] Verified build integrity of the final extension package.
+- [x] Refactored 'Insert TTS Sample' as an independent pipeline step.
+- [x] Relocated TTS toggle to 'Run' tab under a new 'Optional' section.
+- [x] Implemented grayscale 'disabled' UI state for the TTS chip when toggled off.
+- [x] Updated automation loop to allow independent steps to run regardless of pipeline failure.
+- [x] Added 'Independent' badge to the TTS chip for visual identification.
+- [x] Implemented internationalization (i18n) system with `translate.json`.
+- [x] Refactored help documentation into locale-specific files in `HOW_TO_USE/` directory.
+- [x] Added language selector to Settings tab with fallback logic (specific -> base -> default).
+- [x] Translated all UI strings and instructions into English (`en_US`) and Korean (`ko_KR`).
+- [x] Updated `build_zip.py` to support directory compression for i18n assets.
+- [x] Verified `chrome.storage.local` persistence across updates.
+- [x] Enhanced `README.md` and `HOW_TO_USE/` with CRITICAL backup warnings.

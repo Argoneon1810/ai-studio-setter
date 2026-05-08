@@ -184,7 +184,7 @@
     "msg_prereq_required": "Please complete the prerequisite: "
   },
   "ko_KR": {
-    "app_title": "AI Studio 세터",
+    "app_title": "AI Studio Setter",
     "tab_run": "실행",
     "tab_edit": "편집",
     "tab_optimizer": "최적화",

@@ -29,4 +29,4 @@ A Chrome Extension designed to automate the configuration of Google AI Studio fo
 
 ## Maintenance
 - Use `python3 build_zip.py` to regenerate the extension package after any modifications.
-- Reference `awesome-deisgn-md/DESIGN.md` for any further visual tweaks.
+- Reference `awesome-design-md/DESIGN.md` for any further visual tweaks.

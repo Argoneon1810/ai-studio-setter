@@ -43,6 +43,5 @@ AI quality may degrade in other areas if too many constraints are applied. Use c
 
 ## Precautions
 
-- Avoid interacting with the browser window during automation.
-- If a step fails, you can click it to retry.
-- Automation may not work if the page structure changes.
+- It is recommended not to manipulate the browser window while automation is in progress.
+- Automation may not work if the layout of Google AI Studio is updated.

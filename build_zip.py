@@ -7,6 +7,9 @@ EXTENSION_FILES = [
     'popup.html',
     'popup.js',
     'content.js',
+    'default_setting.json',
+    'translate.json',
+    'HOW_TO_USE'
 ]
 
 OUTPUT_FILENAME = 'ai_studio_setter.zip'
@@ -18,13 +21,23 @@ def create_zip():
     try:
         with zipfile.ZipFile(OUTPUT_FILENAME, 'w', zipfile.ZIP_DEFLATED) as zipf:
             count = 0
-            for file in EXTENSION_FILES:
-                if os.path.exists(file):
-                    zipf.write(file)
-                    print(f"  [+] Added: {file}")
-                    count += 1
+            for item in EXTENSION_FILES:
+                if os.path.exists(item):
+                    if os.path.isdir(item):
+                        # Handle directory
+                        for root, dirs, files in os.walk(item):
+                            for file in files:
+                                file_path = os.path.join(root, file)
+                                zipf.write(file_path, os.path.relpath(file_path, '.'))
+                                print(f"  [+] Added (Dir): {file_path}")
+                                count += 1
+                    else:
+                        # Handle file
+                        zipf.write(item)
+                        print(f"  [+] Added: {item}")
+                        count += 1
                 else:
-                    print(f"  [!] Warning: {file} not found, skipping.")
+                    print(f"  [!] Warning: {item} not found, skipping.")
             
         print(f"\nSuccessfully created {OUTPUT_FILENAME} with {count} files.")
         print(f"File path: {os.path.abspath(OUTPUT_FILENAME)}")

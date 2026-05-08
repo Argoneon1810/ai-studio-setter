@@ -28,3 +28,19 @@
 - [x] Ensure double-nested UI hierarchy is correctly rendered in popup.html.
 - [x] Implement URL-first priority for model switching in content.js.
 - [x] Remove redundant setTimeout calls between model selection child steps.
+- [x] Implement conditional bottom margin in popup.html (body.has-clipboard).
+- [x] Increase popup dimensions to 420x700px.
+- [x] Fix overlap between Manual Action Required view and automation chips.
+- [x] Implement JSON-based settings system (default_setting.json).
+- [x] Add Backup/Restore/Reset functionality to Settings tab.
+- [x] Implement custom JSON metadata validation for backups.
+- [x] Add user confirmation prompts for destructive settings actions.
+- [x] Update build script and manifest for new settings files and permissions.
+- [x] Refactor 'Insert TTS Sample' into an independent, toggle-controlled pipeline step.
+- [x] Implement UI for 'Optional' section and independent step badges.
+- [x] Enhance 'disabled' state with grayscale filter for the TTS chip.
+- [x] Adjust automation engine to support independent step execution logic.
+- [x] Implement internationalization (i18n) for all UI text and help documentation.
+- [x] Create `translate.json` with multi-locale support and fallback mechanism.
+- [x] Restructure help system into locale-aware markdown files.
+- [x] Add language selection to Settings tab.
