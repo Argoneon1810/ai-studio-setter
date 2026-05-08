@@ -35,15 +35,22 @@
     }
 
     body {
-      width: 360px;
+      width: 420px;
+      min-height: 700px;
       margin: 0;
       padding: 24px;
+      padding-bottom: 24px;
       background-color: var(--color-canvas);
       color: var(--color-ink);
       font-family: var(--font-sans);
       font-size: 14px;
       line-height: 1.55;
-      transition: background-color 0.3s ease, color 0.3s ease;
+      transition: background-color 0.3s ease, color 0.3s ease, padding-bottom 0.2s ease;
+      position: relative;
+    }
+
+    body[data-active-tab="automation"].has-clipboard {
+      padding-bottom: 240px;
     }
 
     .header-row {
@@ -63,7 +70,6 @@
       letter-spacing: -0.02em;
     }
 
-    /* Toggle Switch */
     .theme-switch-wrapper {
       display: flex;
       align-items: center;
@@ -115,7 +121,7 @@
     .steps-container {
       display: flex;
       flex-direction: column;
-      gap: 12px; /* Gap between top-level siblings */
+      gap: 12px;
     }
 
     .step-card {
@@ -142,21 +148,20 @@
     .step-card.disabled {
       opacity: 0.5;
       cursor: not-allowed;
+      filter: grayscale(1);
     }
 
-    /* Nested Steps Hierarchy & Grouping */
     .children-container {
       margin-left: 20px;
-      margin-top: -6px; /* Pull closer to immediate parent */
-      margin-bottom: 6px; /* Push away from next group */
+      margin-top: -6px;
+      margin-bottom: 6px;
       display: flex;
       flex-direction: column;
-      gap: 6px; /* Tight internal grouping */
+      gap: 6px;
       border-left: 1px solid var(--color-hairline);
       padding-left: 16px;
     }
 
-    /* Fix: Prevent nested containers from inheriting negative margin and overlapping */
     .children-container .children-container {
       margin-top: 0;
       margin-bottom: 2px;
@@ -201,7 +206,7 @@
     .status.success { background-color: var(--color-success); color: white; }
     .status.failure { background-color: var(--color-error); color: white; }
 
-    .parent-action-badge {
+    .parent-action-badge, .independent-badge {
       font-size: 9px;
       font-weight: 700;
       color: var(--color-primary);
@@ -211,6 +216,11 @@
       border: 1px solid var(--color-primary);
       border-radius: 4px;
       vertical-align: middle;
+    }
+
+    .independent-badge {
+      color: var(--color-success);
+      border-color: var(--color-success);
     }
 
     #start-btn {
@@ -233,11 +243,20 @@
 
     #clipboard-area {
       display: none;
-      margin-top: 24px;
-      padding: 16px;
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: 20px 24px;
       background-color: var(--color-surface-card);
-      border-radius: var(--rounded-lg);
-      border: 1px dashed var(--color-primary);
+      border-top: 1px solid var(--color-primary);
+      box-shadow: 0 -8px 20px rgba(0,0,0,0.1);
+      z-index: 1000;
+    }
+
+    body.dark-mode #clipboard-area {
+      box-shadow: 0 -8px 20px rgba(0,0,0,0.3);
+      background-color: var(--color-surface-card);
     }
 
     #clipboard-area p {
@@ -276,7 +295,6 @@
 
     #copy-btn:hover { background-color: rgba(204, 120, 92, 0.1); }
 
-    /* Tabs */
     .tabs-nav {
       display: flex;
       gap: 8px;
@@ -311,7 +329,6 @@
       display: block;
     }
 
-    /* Editor Groups */
     .editor-group {
       margin-bottom: 24px;
       padding-bottom: 16px;
@@ -376,7 +393,7 @@
       min-width: 24px;
     }
 
-    .editor-item input[type="text"] {
+    .editor-item input[type="text"], .editor-item select {
       width: 100%;
       padding: 8px 12px;
       border: 1px solid var(--color-hairline);
@@ -386,9 +403,9 @@
       font-family: var(--font-sans);
       font-size: 13px;
       box-sizing: border-box;
+      outline: none;
     }
 
-    /* Optimizer */
     .opt-card {
       background-color: var(--color-surface-card);
       border-radius: var(--rounded-lg);
@@ -524,8 +541,11 @@
 </head>
 <body>
   <div class="header-row">
-    <h3>AI Studio Setter</h3>
-    <div class="theme-switch-wrapper">
+    <h3 data-i18n="app_title">AI Studio Setter</h3>
+    <div class="theme-switch-wrapper" style="gap: 12px;">
+      <button id="refresh-btn" style="background: none; border: none; cursor: pointer; padding: 0; display: flex; align-items: center; color: var(--color-muted);" data-i18n-title="msg_confirm_reset_steps">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+      </button>
       <label class="theme-switch" for="checkbox">
         <input type="checkbox" id="checkbox" />
         <div class="slider"></div>
@@ -534,149 +554,154 @@
   </div>
 
   <div class="tabs-nav">
-    <button class="tab-btn active" data-tab="automation">Run</button>
-    <button class="tab-btn" data-tab="editor">Edit</button>
-    <button class="tab-btn" data-tab="optimizer">Optimize</button>
+    <button class="tab-btn active" data-tab="automation" data-i18n="tab_run">Run</button>
+    <button class="tab-btn" data-tab="editor" data-i18n="tab_edit">Edit</button>
+    <button class="tab-btn" data-tab="optimizer" data-i18n="tab_optimizer">Optimize</button>
+    <button class="tab-btn" data-tab="how-to-use" data-i18n="tab_help">Help</button>
+    <button class="tab-btn" data-tab="settings" data-i18n="tab_settings">Settings</button>
   </div>
   
   <div id="automation" class="tab-content active">
-    <button id="start-btn">Start Automation</button>
+    <button id="start-btn" data-i18n="btn_start_automation">Start Automation</button>
 
     <div class="steps-container">
-      <!-- Prerequisite Check Parent -->
       <div class="step-card" id="step-precheck-parent">
         <div class="step-info">
-          <span class="step-name">Prerequisite Check</span>
+          <span class="step-name" data-i18n="step_precheck">Prerequisite Check</span>
         </div>
-        <span class="status pending">Pending</span>
+        <span class="status pending" data-i18n="status_pending">Pending</span>
       </div>
       <div class="children-container">
         <div class="step-card child" id="step-tab">
           <div class="step-info">
-            <span class="step-name">Is on AI Studio?</span>
+            <span class="step-name" data-i18n="step_is_on_ai_studio">Is on AI Studio?</span>
           </div>
-          <span class="status pending">Pending</span>
+          <span class="status pending" data-i18n="status_pending">Pending</span>
         </div>
 
-        <!-- Nested Model Selection Parent (Actionable) -->
         <div class="step-card child" id="step-model-selector-parent">
           <div class="step-info">
-            <span class="step-name">Set Model</span>
+            <span class="step-name" data-i18n="step_set_model">Set Model</span>
           </div>
-          <span class="status pending">Pending</span>
+          <span class="status pending" data-i18n="status_pending">Pending</span>
         </div>
         <div class="children-container">
           <div class="step-card child" id="step-model-filter">
             <div class="step-info">
-              <span class="step-name">Filter Audio Models</span>
+              <span class="step-name" data-i18n="step_filter_audio">Filter Audio Models</span>
             </div>
-            <span class="status pending">Pending</span>
+            <span class="status pending" data-i18n="status_pending">Pending</span>
           </div>
           <div class="step-card child" id="step-model-select">
             <div class="step-info">
-              <span class="step-name">Select TTS Model</span>
+              <span class="step-name" data-i18n="step_select_tts">Select TTS Model</span>
             </div>
-            <span class="status pending">Pending</span>
+            <span class="status pending" data-i18n="status_pending">Pending</span>
           </div>
         </div>
       </div>
 
-      <!-- Base Settings Parent -->
       <div class="step-card" id="step-base-parent">
         <div class="step-info">
-          <span class="step-name">Base Settings</span>
+          <span class="step-name" data-i18n="step_base_settings">Base Settings</span>
         </div>
-        <span class="status pending">Pending</span>
+        <span class="status pending" data-i18n="status_pending">Pending</span>
       </div>
       <div class="children-container">
         <div class="step-card child" id="step-scene">
           <div class="step-info">
-            <span class="step-name">Set Scene</span>
+            <span class="step-name" data-i18n="step_set_scene">Set Scene</span>
           </div>
-          <span class="status pending">Pending</span>
+          <span class="status pending" data-i18n="status_pending">Pending</span>
         </div>
         <div class="step-card child" id="step-context">
           <div class="step-info">
-            <span class="step-name">Set Sample Context</span>
+            <span class="step-name" data-i18n="step_set_context">Set Sample Context</span>
           </div>
-          <span class="status pending">Pending</span>
+          <span class="status pending" data-i18n="status_pending">Pending</span>
         </div>
       </div>
 
-      <!-- Model Settings Parent -->
       <div class="step-card" id="step-model-parent">
         <div class="step-info">
-          <span class="step-name">Model Settings</span>
+          <span class="step-name" data-i18n="step_model_settings">Model Settings</span>
         </div>
-        <span class="status pending">Pending</span>
+        <span class="status pending" data-i18n="status_pending">Pending</span>
       </div>
       <div class="children-container">
         <div class="step-card child" id="step-temp">
           <div class="step-info">
-            <span class="step-name">Set Temperature</span>
+            <span class="step-name" data-i18n="step_set_temp">Set Temperature</span>
           </div>
-          <span class="status pending">Pending</span>
+          <span class="status pending" data-i18n="status_pending">Pending</span>
         </div>
       </div>
 
-      <!-- Speaker Settings Parent -->
       <div class="step-card" id="step-speaker-parent">
         <div class="step-info">
-          <span class="step-name">Speaker Settings</span>
+          <span class="step-name" data-i18n="step_speaker_settings">Speaker Settings</span>
         </div>
-        <span class="status pending">Pending</span>
+        <span class="status pending" data-i18n="status_pending">Pending</span>
       </div>
       <div class="children-container">
         <div class="step-card child" id="step-audio">
           <div class="step-info">
-            <span class="step-name">Set Audio Profile</span>
+            <span class="step-name" data-i18n="step_set_audio">Set Audio Profile</span>
           </div>
-          <span class="status pending">Pending</span>
+          <span class="status pending" data-i18n="status_pending">Pending</span>
         </div>
         <div class="step-card child" id="step-director">
           <div class="step-info">
-            <span class="step-name">Set Director's Note</span>
+            <span class="step-name" data-i18n="step_set_director_note">Set Director's Note</span>
           </div>
-          <span class="status pending">Pending</span>
+          <span class="status pending" data-i18n="status_pending">Pending</span>
         </div>
         <div class="step-card child" id="step-voice">
           <div class="step-info">
-            <span class="step-name">Set Voice</span>
+            <span class="step-name" data-i18n="step_set_voice">Set Voice</span>
           </div>
-          <span class="status pending">Pending</span>
+          <span class="status pending" data-i18n="status_pending">Pending</span>
         </div>
+      </div>
+
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 12px; margin-bottom: 8px; padding-top: 12px; border-top: 1px dashed var(--color-hairline);">
+        <span style="font-family: var(--font-serif); font-size: 16px; color: var(--color-primary); font-weight: 500;" data-i18n="step_optional">Optional</span>
+        <label class="theme-switch">
+          <input type="checkbox" id="setting-insert-sample" checked>
+          <div class="slider"></div>
+        </label>
       </div>
 
       <div class="step-card" id="step-text">
         <div class="step-info">
-          <span class="step-name">Insert TTS Sample</span>
+          <span class="step-name" data-i18n="step_insert_sample">Insert TTS Sample</span>
         </div>
-        <span class="status pending">Pending</span>
+        <span class="status pending" data-i18n="status_pending">Pending</span>
       </div>
     </div>
   </div>
 
   <div id="editor" class="tab-content">
     <div class="editor-group">
-      <span class="group-title">Base Settings</span>
+      <span class="group-title" data-i18n="group_base_settings">Base Settings</span>
       <div class="editor-item">
-        <label>Scene</label>
+        <label data-i18n="label_scene">Scene</label>
         <textarea id="edit-scene"></textarea>
       </div>
       <div class="editor-item">
-        <label>Sample Context</label>
+        <label data-i18n="label_sample_context">Sample Context</label>
         <textarea id="edit-context"></textarea>
       </div>
       <div class="editor-item">
-        <label>Input Text</label>
+        <label data-i18n="label_input_text">Input Text</label>
         <textarea id="edit-text"></textarea>
       </div>
     </div>
 
     <div class="editor-group">
-      <span class="group-title">Model Settings (Collapsible)</span>
+      <span class="group-title" data-i18n="group_model_settings">Model Settings</span>
       <div class="editor-item">
-        <label>Temperature</label>
+        <label data-i18n="label_temperature">Temperature</label>
         <div class="slider-container">
           <input type="range" id="edit-temp" min="0" max="2" step="0.1" value="1.0">
           <span class="temp-val" id="temp-display">1.0</span>
@@ -685,44 +710,105 @@
     </div>
 
     <div class="editor-group">
-      <span class="group-title">Speaker Settings (Drawer)</span>
+      <span class="group-title" data-i18n="group_speaker_settings">Speaker Settings</span>
       <div class="editor-item">
-        <label>Audio Profile</label>
+        <label data-i18n="label_audio_profile">Audio Profile</label>
         <textarea id="edit-audio"></textarea>
       </div>
+    </div>
+
+    <div class="editor-group">
+      <span class="group-title" data-i18n="group_config">Configuration</span>
+      <div class="editor-item">
+        <label data-i18n="label_model_name">TTS Model Name</label>
+        <input type="text" id="edit-model-name" data-i18n-placeholder="label_model_name">
+      </div>
+      <div class="editor-item">
+        <label data-i18n="label_voice_style">Voice Style</label>
+        <input type="text" id="edit-voice-style" data-i18n-placeholder="label_voice_style">
+      </div>
+      <div class="editor-item">
+        <label data-i18n="label_voice_pace">Voice Pace</label>
+        <input type="text" id="edit-voice-pace" data-i18n-placeholder="label_voice_pace">
+      </div>
+      <div class="editor-item">
+        <label data-i18n="label_voice_name">Voice Name</label>
+        <input type="text" id="edit-voice-name" data-i18n-placeholder="label_voice_name">
+      </div>
+    </div>
+  </div>
+
+  <div id="how-to-use" class="tab-content">
+    <div id="markdown-viewer" style="font-size: 13px; color: var(--color-body); overflow-y: auto; max-height: 400px; padding: 10px; background: var(--color-surface-card); border-radius: var(--rounded-md);" data-i18n="hint_loading">
+      Loading instructions...
+    </div>
+  </div>
+
+  <div id="settings" class="tab-content">
+    <div class="editor-group">
+      <span class="group-title" data-i18n="tab_settings">Settings</span>
+      <div class="editor-item">
+        <label data-i18n="label_language">Language</label>
+        <select id="setting-language">
+          <!-- Populated dynamically -->
+        </select>
+      </div>
+    </div>
+
+    <div class="editor-group">
+      <span class="group-title" data-i18n="group_backup_restore">Backup & Restore</span>
+      <div style="display: flex; flex-direction: column; gap: 10px;">
+        <button id="backup-btn" style="width: 100%; padding: 10px; background-color: var(--color-primary); color: white; border: none; border-radius: var(--rounded-md); font-size: 13px; font-weight: 500; cursor: pointer;" data-i18n="btn_backup">Backup Settings (Download)</button>
+        <button id="restore-btn" style="width: 100%; padding: 10px; background-color: var(--color-success); color: white; border: none; border-radius: var(--rounded-md); font-size: 13px; font-weight: 500; cursor: pointer;" data-i18n="btn_restore">Restore Settings (Upload)</button>
+        <button id="reset-settings-btn" style="width: 100%; padding: 10px; background-color: transparent; color: var(--color-error); border: 1px solid var(--color-error); border-radius: var(--rounded-md); font-size: 13px; font-weight: 500; cursor: pointer;" data-i18n="btn_reset">Reset to Defaults</button>
+      </div>
+      <p style="font-size: 11px; color: var(--color-muted); margin-top: 8px;">
+        <span data-i18n="hint_backup">Backup: Save your current custom settings to a JSON file.</span><br>
+        <span data-i18n="hint_restore">Restore: Overwrite your settings with a previously saved backup.</span><br>
+        <span data-i18n="hint_reset">Reset: Delete all custom overrides and return to factory defaults.</span>
+      </p>
+      <input type="file" id="restore-file-input" style="display: none;" accept=".json">
     </div>
   </div>
 
   <div id="optimizer" class="tab-content">
     <div class="opt-card">
       <div class="opt-header">
-        <span class="opt-title">Pronunciation Rules</span>
-        <span id="opt-status" class="opt-status-badge status-unknown">Unknown</span>
+        <span class="opt-title" data-i18n="group_text_cleaner">Text Cleaner</span>
+      </div>
+      <div style="font-size: 13px; color: var(--color-muted); margin-bottom: 12px;" data-i18n="hint_clean_text">
+        Removes verse numbers (e.g., "1. ") and special markers ("○") from the AI Studio TTS text.
+      </div>
+      <button id="clean-text-btn" style="width: 100%; padding: 10px; background-color: var(--color-primary); color: white; border: none; border-radius: var(--rounded-md); font-size: 13px; font-weight: 500; cursor: pointer;" data-i18n="btn_clean_tts">Clean TTS Text</button>
+    </div>
+
+    <div class="opt-card">
+      <div class="opt-header">
+        <span class="opt-title" data-i18n="group_pronunciation_rules">Pronunciation Rules</span>
+        <span id="opt-status" class="opt-status-badge status-unknown" data-i18n="opt_status_unknown">Unknown</span>
       </div>
       
-      <div id="opt-empty-msg" style="font-size: 13px; color: var(--color-muted); margin-bottom: 12px;">Click 'Check' to scan current page rules.</div>
+      <div id="opt-empty-msg" style="font-size: 13px; color: var(--color-muted); margin-bottom: 12px;" data-i18n="hint_opt_empty">Click 'Check' to scan current page rules.</div>
       <ul class="unused-list" id="unused-rules"></ul>
       
       <div class="opt-actions">
-        <button id="check-opt-btn">Check</button>
-        <button id="apply-opt-btn" style="display: none;">Optimize</button>
-        <button id="restore-opt-btn">Restore All</button>
+        <button id="check-opt-btn" data-i18n="btn_check">Check</button>
+        <button id="apply-opt-btn" style="display: none;" data-i18n="btn_optimize">Optimize</button>
+        <button id="restore-opt-btn" data-i18n="btn_restore_all">Restore All</button>
       </div>
       <div id="opt-hint" class="opt-hint" style="display: none;">
-        Note: Rules were optimized for a different text. Re-check recommended.
+        <!-- Filled by JS -->
       </div>
     </div>
-    <p style="font-size: 12px; color: var(--color-muted); line-height: 1.4; margin-top: 16px;">
-      <b>Check</b>: Opens Speaker settings to read rules from the page.<br>
-      <b>Optimize</b>: Removes rules not found in current Input Text.<br>
-      <b>Restore All</b>: Re-applies the full Audio Profile from Edit tab.
+    <p style="font-size: 12px; color: var(--color-muted); line-height: 1.4; margin-top: 16px;" data-i18n="hint_opt_footer">
+      Check: Opens Speaker settings to read rules from the page.<br>Optimize: Removes rules not found in current Input Text.<br>Restore All: Re-applies the full Audio Profile from Edit tab.
     </p>
   </div>
   
   <div id="clipboard-area">
-    <p>Manual Action Required</p>
+    <p data-i18n="hint_manual_action">Manual Action Required</p>
     <textarea id="copy-text" readonly></textarea>
-    <button id="copy-btn">Copy to Clipboard</button>
+    <button id="copy-btn" data-i18n="btn_copy">Copy to Clipboard</button>
   </div>
 
   <script src="popup.js"></script>

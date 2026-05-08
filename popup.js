@@ -20,178 +20,344 @@ function switchTheme(e) {
 
 toggleSwitch.addEventListener('change', switchTheme, false);
 
+// --- i18n Engine ---
+let translations = {};
+let currentLocale = 'en_US';
+
+async function loadTranslations() {
+  try {
+    const response = await fetch('translate.json');
+    translations = await response.json();
+  } catch (e) {
+    console.error("Failed to load translate.json", e);
+  }
+}
+
+function t(key) {
+  const baseLocale = currentLocale.split('_')[0];
+  const dicts = [
+    translations[currentLocale],
+    translations[baseLocale],
+    translations['default']
+  ];
+
+  for (const dict of dicts) {
+    if (dict && dict[key]) return dict[key];
+  }
+  return key;
+}
+
+function applyTranslations() {
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const key = el.dataset.i18n;
+    const text = t(key);
+    if (key === 'hint_opt_footer') {
+      el.innerHTML = text;
+    } else {
+      el.textContent = text;
+    }
+  });
+
+  document.querySelectorAll('[data-i18n-title]').forEach(el => {
+    el.title = t(el.dataset.i18nTitle);
+  });
+
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+    el.placeholder = t(el.dataset.i18nPlaceholder);
+  });
+
+  // Special cases for dynamic content
+  updateOptStatusUI(lastOptStatusType, lastOptStatusMsg);
+  
+  // Update step cards in flatSteps
+  flatSteps.forEach(node => {
+    updateStatusUI(node.id, node.state);
+  });
+}
+
+function populateLanguageSelector() {
+  const select = document.getElementById('setting-language');
+  if (!select) return;
+
+  select.innerHTML = '';
+  Object.keys(translations).forEach(locale => {
+    if (locale === 'default') return;
+    const option = document.createElement('option');
+    option.value = locale;
+    option.textContent = locale; // or a mapping like { "en_US": "English (US)" }
+    select.appendChild(option);
+  });
+  select.value = currentLocale;
+}
+
 // --- Tab Switching ---
 const tabBtns = document.querySelectorAll('.tab-btn');
 const tabContents = document.querySelectorAll('.tab-content');
+
+document.body.setAttribute('data-active-tab', 'automation');
 
 tabBtns.forEach(btn => {
   btn.addEventListener('click', () => {
     const target = btn.dataset.tab;
     tabBtns.forEach(b => b.classList.toggle('active', b === btn));
-    tabContents.forEach(c => c.classList.toggle('active', c.id === target));
+    tabContents.forEach(c => c.id === target ? c.classList.add('active') : c.classList.remove('active'));
     
     if (target === 'optimizer') {
-      // Just update UI state based on known info, don't auto-scan page
       if (lastOptimizedText && lastOptimizedText !== config.inputText) {
         updateOptStatusUI('dirty');
       } else if (!unusedRuleLines.length) {
         updateOptStatusUI('unknown');
       }
+    } else if (target === 'how-to-use') {
+      loadHowToUse();
     }
   });
 });
 
-// --- Config Management ---
-let config = {
-  scene: "Bible reading in front of the general public, in a calm hall.",
-  sampleContext: `Persona
-- Role: Professional Korean news anchor
-- Tone: Calm, Authoritative, Restrained
-Directors Notes (Meta-persona directives guiding the TTS actor. These must be strictly obeyed without affecting the core persona)
-- Production Director: Governs flow, pacing, and contextual breaks (e.g., pausing sufficiently at commas).
-- Audio Director: Governs acoustic constraints (e.g., minimize breath, strong DeHiss).
-- Pronunciation Director: Governs specific articulation and emphasis rules for the given text.`,
-  temperature: 1.0,
-  audioProfile: `Vocal Characteristics
-- Pitch: Low-pitched with a narrow pitch range
-- Intonation: Restrained but natural prosody. Avoid dramatic melodic shifts, yet strictly preserve the organic cadence of human speech to prevent a robotic or synthetic tone
-- Cadence at Pauses: At all internal pause points (commas, before quotes), ensure a clear and natural downward pitch shift. Strictly avoid holding a high or neutral pitch at breaks to ensure seamless audio splicing and prevent a theatrical 'hanging' tone
-- Dynamics: Emphasize target words strictly via gentle and subtle volume amplitude. Restrain vocal effort and air pressure to avoid sounding aggressive or overly forceful
-- Articulation: Highly articulate and clear
-- Texture: Smooth, natural, and soft
-- Dialogue Handling: Read quotes objectively without theatrical acting or exaggerated character voices, but maintain natural speech phrasing and rhythm to ensure a realistic flow
-Pacing and Rhythm
-- Target WPM: 120
-- Pacing Style: Slightly fast but strictly controlled at target WPM
-- Vowel Control: Keep syllable endings firm and crisp; strictly avoid trailing or drawn-out vowels
-- Pause Logic: Execute distinct, elongated pauses at commas and before dialogue. Treat these internal breaks as strict timing pauses only, without any audible inhalation. Do not breathe. Treat the specific symbol '<-/->' as a hard context boundary indicating disconnected scopes; execute a deliberate pause at this symbol without vocalizing it, ensuring no continuity between the surrounding phrases.
-Pronunciation Rules (Phoneme Overrides)
-- 네: Replacement: 내, IPA: [nɛ], Purpose: Force standard open-mid front vowel [nɛ] to prevent the dialectal vowel shift to [ni] (e.g., strictly prevent '네가' from sounding like '니가')
-- 어찌하여: IPA: [ʌ.t͈ɕi.ha.jʌ], Purpose: Force the tense/fortis consonant [t͈ɕ] for the syllable '찌'. Strictly prohibit the aspirated consonant [tɕʰ] to prevent the word from sounding like '어치하여' [ʌ.tɕʰi.ha.jʌ]
-- 과자: IPA: [kwa.dʑa], Purpose: Force the lax/lenis consonant [k] for the syllable '과' as pronounced in '과일' (fruit). Strictly prohibit the tense/fortis consonant [k͈] to prevent the word from sounding like the dialectal '꽈자' [k͈wa.dʑa]
-- 므낫세: Replacement: 므낟세, IPA: [mɯ.nat̚.s͈e], Purpose: Force precise articulation of the coda consonant to prevent the word from merging into '므나세'
-- 때에: IPA: [t͈ɛ.e], Purpose: Force distinct pronunciation of '에' without additional stress. Strictly prohibit the addition of a palatal glide (e.g., must not sound like '때예' [t͈ɛ.je])
-- 지휘관: Replacement: 지위관, IPA: [tɕi.wi.gwan], Purpose: Force pronunciation as '지위관' to prevent unnatural emphasis or excessive airflow on the '휘' syllable.
-Audio Quality
-- Mastering: Fully mastered, broadcast-ready audio
-- Breathing Suppression: Absolute zero breathing sounds or inhalations
-- Noise Control: Eliminate all digital artifacts, mechanical noise, and mouth clicks
-Execution Constraints
-- Fidelity: Absolute Zero Omission. Read the provided text exactly as written with 100% lexical accuracy.
-- Modification Policy: DO NOT skip, summarize, or modify any words. Pay strict attention to consecutive similar words, repetitive pronouns, or overlapping phrasing (e.g., '너희는 너희를'). Ensure each individual token is fully and distinctly vocalized without collapsing or merging them.
-- Annotation Handling: If the input text contains inline numerical markers (e.g., '1) 너희는 2) 너희를'), DO NOT vocalize the numbers or symbols. Treat these strictly as attention anchors indicating complex syntax or a need to clearly differentiate between similar expressions. Use them to force the distinct, separate pronunciation of the following words without skipping.
-- Markdown Handling: Treat words wrapped in asterisk bold (e.g., '**word**') as passages with a history of recurrent mispronunciation. Apply zero creativity. Be exceptionally specific, strict, and mechanical in reading these explicitly marked words exactly as written.
-- Completeness: Must narrate every single line from beginning to end without exception.
-- Negative Constraints
-- No breathing sounds
-- No lip smacking
-- No background hiss
-- No drawn-out trailing vowels
-- No sudden pitch spikes
-- No theatrical acting
-- No conversational tone
-- No rising intonation at mid-sentence breaks or commas
-- No skipping or collapsing repetitive/consecutive words
-- No vocalization of numerical attention markers (e.g., '1)', '2)') or pause symbols (e.g., '<-/->')`,
-  directorsNote: {
-    style: "Empathetic",
-    pace: "The Drift"
-  },
-  inputText: `(Master Director's Note: Do not be creative. Pause when it is directed, and read as it is directed.)
-(Audio Director's Note: Read slow and patiently. Read '왕' very carefully and vividly, and be careful not to pronounce it as '완')
-
-역대하 12장
-
-**르호보암 왕**은 예루살렘에서 스스로 세력을 굳게 하여 다스리니라. (Note: '르호보암'과 '왕'을 각각 또렷하게 구분하여 읽되, 둘 사이에 공백을 두지 말 것) (Note: '왕은'의 '왕'은 '왕왕'의 '왕', '은'은 '은혜'의 '은'으로 읽기) (Note: 고유명사 '르호보암' 분명하게 읽기)
-
-**르호보암**이 **왕위**에 오를 때에 나이가 사십 일 세라. (Note: '왕위'의 '왕'은 '왕래'의 '왕', '위험'의 '위'의 결합으로 발음) (Note: 고유명사 '르호보암' 분명하게 읽기)
-
-예루살렘, **곧,** 여호와께서 **이스라엘**의 모든 지파 중에서 택하여, 그의 이름을 두신 성에서, 십 칠 년 동안 다스리니라. **르호보암**의 어머니의 이름은 **나아마**요, **암몬** 여인이더라. (Note: '곧' 전후에 충분히 여백을 두고, '곧' 역시 또렷하고 천천히 읽어, 발음을 틀리지 않도록 주의할 것) (Note: '르호보암', '이스라엘', '나아마', '암몬' 등의 고유명사 또렷하게 읽기)
-
-**르호보암**이 악을 행하였으니, 이는 그가 1) 여호와를 구하는 2) 마음을 3) 굳게 하지 아니함이었더라. (Note: 고유명사 '르호보암' 분명하게 읽기) (Note: '여호와를 구하는'은 JEHOVAH를 rescue하는 것이 아니라, Pleasing to GOD 이므로, 강세 배치를 각별히 주의)
-
-**르호보암**의 처음부터 끝까지의 행적은, 선지자 **스마야**와 선견자 **잇도**의 족보책에 기록되지 아니하였느냐? (Note: '선지자'는 '먼저 안 자'의 뜻. 또렷하게 읽기) (Note: '선견자'는 '먼저 본 자'의 뜻. 또렷하게 읽기) (Note: '르호보암', '스마야', '잇도' 등의 고유명사 분명하게 읽기)
-
-**르호보암**과 **여로보암** 사이에 항상 전쟁이 있으니라 (Note: '르호보암', '여로보암' 등의 고유명사 분명하게 읽기)
-
-**르호보암**이 1) 그의 조상들과 2) 함께 누우매, **다윗 성**에 장사되고, 그의 아들 **아비야**가 그를 대신하여 왕이 되니라 (Note: '다윗'과 '성'을 각각 또렷하게 구분하여 읽되, 둘 사이에 공백을 두지 말 것) (Note: 고유명사 '르호보암', '아비야' 등을 분명하게 읽기)`
-};
-
-// Load saved config
-chrome.storage.local.get(['config'], (result) => {
-  if (result.config) {
-    config = result.config;
+async function loadHowToUse() {
+  const viewer = document.getElementById('markdown-viewer');
+  const baseLocale = currentLocale.split('_')[0];
+  const localesToTry = [currentLocale, baseLocale, 'default'];
+  
+  for (const loc of localesToTry) {
+    try {
+      const response = await fetch(`HOW_TO_USE/${loc}.md`);
+      if (response.ok) {
+        const text = await response.text();
+        viewer.innerHTML = renderMarkdown(text);
+        return;
+      }
+    } catch (e) {}
   }
-  updateEditorFields();
-});
+  viewer.textContent = t('msg_failed_load_help');
+}
+
+function renderMarkdown(md) {
+  const lines = md.split('\n');
+  let html = '';
+  let inList = false;
+
+  for (let line of lines) {
+    line = line.trim();
+    if (!line) {
+      if (inList) { html += '</ul>'; inList = false; }
+      html += '<br>';
+      continue;
+    }
+
+    if (line.startsWith('# ')) {
+      if (inList) { html += '</ul>'; inList = false; }
+      html += `<h1 style="font-family: var(--font-serif); font-size: 20px; color: var(--color-primary); margin-top: 16px; margin-bottom: 8px;">${line.slice(2)}</h1>`;
+    } else if (line.startsWith('## ')) {
+      if (inList) { html += '</ul>'; inList = false; }
+      html += `<h2 style="font-family: var(--font-serif); font-size: 18px; color: var(--color-primary); margin-top: 14px; margin-bottom: 6px;">${line.slice(3)}</h2>`;
+    } else if (line.startsWith('### ')) {
+      if (inList) { html += '</ul>'; inList = false; }
+      html += `<h3 style="font-size: 16px; margin-top: 12px; margin-bottom: 4px;">${line.slice(4)}</h3>`;
+    } else if (line.startsWith('- ')) {
+      if (!inList) {
+        html += '<ul style="padding-left: 20px; margin: 0;">';
+        inList = true;
+      }
+      let content = line.slice(2);
+      content = content.replace(/\*\*(.*)\*\*/g, '<strong>$1</strong>');
+      content = content.replace(/`(.*)`/g, '<code style="background: var(--color-hairline); padding: 2px 4px; border-radius: 4px;">$1</code>');
+      html += `<li style="margin-bottom: 4px;">${content}</li>`;
+    } else {
+      if (inList) { html += '</ul>'; inList = false; }
+      let content = line;
+      content = content.replace(/\*\*(.*)\*\*/g, '<strong>$1</strong>');
+      content = content.replace(/`(.*)`/g, '<code style="background: var(--color-hairline); padding: 2px 4px; border-radius: 4px;">$1</code>');
+      html += `<p style="margin: 4px 0;">${content}</p>`;
+    }
+  }
+
+  if (inList) html += '</ul>';
+  return html;
+}
+
+// --- Config Management ---
+let config = {};
+let defaultSettings = {};
+
+async function initializeConfig() {
+  await loadTranslations();
+
+  try {
+    const response = await fetch('default_setting.json');
+    const data = await response.json();
+    defaultSettings = data.config || {};
+    config = { ...defaultSettings };
+
+    chrome.storage.local.get(['config'], (result) => {
+      if (result.config) {
+        config = { ...config, ...result.config };
+      }
+      currentLocale = config.language || 'en_US';
+      updateEditorFields();
+      populateLanguageSelector();
+      applyTranslations();
+      initUI(); 
+    });
+  } catch (e) {
+    console.error("Failed to load default_setting.json:", e);
+  }
+}
 
 function updateEditorFields() {
-  document.getElementById('edit-scene').value = config.scene;
-  document.getElementById('edit-context').value = config.sampleContext;
-  document.getElementById('edit-audio').value = config.audioProfile;
-  document.getElementById('edit-text').value = config.inputText;
+  const fields = {
+    'edit-model-name': 'ttsModelName',
+    'edit-voice-style': 'voiceStyle',
+    'edit-voice-pace': 'voicePace',
+    'edit-voice-name': 'voiceName',
+    'edit-scene': 'scene',
+    'edit-context': 'sampleContext',
+    'edit-audio': 'audioProfile',
+    'edit-text': 'inputText',
+    'setting-insert-sample': 'insertTTSProject',
+    'edit-temp': 'temperature',
+    'setting-language': 'language'
+  };
+
+  Object.entries(fields).forEach(([id, key]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+
+    if (el.type === 'checkbox') {
+      el.checked = config[key] !== false;
+    } else {
+      el.value = config[key] !== undefined ? config[key] : (defaultSettings[key] || "");
+      if (id === 'edit-temp') {
+        document.getElementById('temp-display').textContent = parseFloat(el.value).toFixed(1);
+      }
+    }
+  });
+}
+
+// --- Backup & Restore Logic ---
+const METADATA_IDENTIFIER = "ai-studio-setter-settings";
+
+async function backupSettings() {
+  const backupData = {
+    "__AI_STUDIO_SETTER_METADATA__": {
+      "version": "1.0",
+      "type": "config_backup",
+      "identifier": METADATA_IDENTIFIER,
+      "timestamp": new Date().toISOString()
+    },
+    "config": config
+  };
+
+  const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
   
-  const temp = config.temperature || 1.0;
-  document.getElementById('edit-temp').value = temp;
-  document.getElementById('temp-display').textContent = temp.toFixed(1);
+  chrome.downloads.download({
+    url: url,
+    filename: 'custom_setting.json',
+    saveAs: true
+  }, () => {
+    URL.revokeObjectURL(url);
+  });
+}
+
+async function restoreSettings(file) {
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    try {
+      const data = JSON.parse(e.target.result);
+      const metadata = data["__AI_STUDIO_SETTER_METADATA__"];
+      if (!metadata || metadata.identifier !== METADATA_IDENTIFIER) {
+        alert(t('msg_invalid_backup'));
+        return;
+      }
+
+      if (!confirm(t('msg_confirm_restore'))) {
+        return;
+      }
+
+      const importedConfig = data.config;
+      if (importedConfig) {
+        config = { ...defaultSettings, ...importedConfig };
+        await chrome.storage.local.set({ config });
+        updateEditorFields();
+        alert(t('msg_restore_success'));
+        location.reload(); 
+      } else {
+        alert(t('msg_invalid_config'));
+      }
+    } catch (err) {
+      alert(t('msg_fail_parse_json') + err.message);
+    }
+  };
+  reader.readAsText(file);
+}
+
+async function resetSettings() {
+  if (confirm(t('msg_confirm_reset'))) {
+    await chrome.storage.local.remove('config');
+    config = { ...defaultSettings };
+    updateEditorFields();
+    alert(t('msg_reset_success'));
+    location.reload();
+  }
 }
 
 const editorIds = {
+  'edit-model-name': 'ttsModelName',
+  'edit-voice-style': 'voiceStyle',
+  'edit-voice-pace': 'voicePace',
+  'edit-voice-name': 'voiceName',
   'edit-scene': 'scene',
   'edit-context': 'sampleContext',
   'edit-audio': 'audioProfile',
   'edit-text': 'inputText',
-  'edit-temp': 'temperature'
+  'edit-temp': 'temperature',
+  'setting-insert-sample': 'insertTTSProject',
+  'setting-language': 'language'
 };
-
-Object.keys(editorIds).forEach(id => {
-  const el = document.getElementById(id);
-  el.addEventListener('input', (e) => {
-    let val = e.target.value;
-    if (e.target.type === 'range' || e.target.type === 'number') {
-      val = parseFloat(val);
-      if (id === 'edit-temp') {
-        document.getElementById('temp-display').textContent = val.toFixed(1);
-      }
-    }
-    config[editorIds[id]] = val;
-    chrome.storage.local.set({ config });
-  });
-});
 
 // --- Optimizer Logic ---
 let unusedRuleLines = [];
 let lastOptimizedText = "";
+let lastOptStatusType = 'unknown';
+let lastOptStatusMsg = "";
 
 async function updateOptStatusUI(statusType, message = "") {
+  lastOptStatusType = statusType;
+  lastOptStatusMsg = message;
+
   const statusEl = document.getElementById('opt-status');
   const emptyMsg = document.getElementById('opt-empty-msg');
   const hintEl = document.getElementById('opt-hint');
   const applyBtn = document.getElementById('apply-opt-btn');
   
+  if (!statusEl) return;
+
   statusEl.className = 'opt-status-badge';
   hintEl.style.display = 'none';
 
   switch (statusType) {
     case 'optimized':
-      statusEl.textContent = 'Optimized';
+      statusEl.textContent = t('opt_status_optimized');
       statusEl.classList.add('status-optimized');
-      emptyMsg.textContent = message || 'All rules on the page are relevant to current AI Studio text.';
+      emptyMsg.textContent = message || t('msg_full_restored'); // Simplified
       applyBtn.style.display = 'none';
       break;
     case 'dirty':
-      statusEl.textContent = 'Dirty';
+      statusEl.textContent = t('opt_status_dirty');
       statusEl.classList.add('status-dirty');
-      emptyMsg.textContent = 'AI Studio text has changed! Optimized rules may be missing required entries for the new text.';
+      emptyMsg.textContent = t('hint_opt_dirty');
       hintEl.style.display = 'block';
-      hintEl.textContent = 'Recommendation: Click "Restore All" to re-apply full profile, then re-check.';
+      hintEl.textContent = t('hint_opt_manual');
       applyBtn.style.display = 'none';
       break;
     case 'unknown':
     default:
-      statusEl.textContent = 'Unknown';
+      statusEl.textContent = t('opt_status_unknown');
       statusEl.classList.add('status-unknown');
-      emptyMsg.textContent = message || "Click 'Check' to scan current AI Studio status.";
+      emptyMsg.textContent = message || t('hint_opt_empty');
       break;
   }
 }
@@ -203,13 +369,11 @@ function scanUnusedRules(audioProfileToScan, pageText) {
   unusedListEl.innerHTML = '';
   unusedRuleLines = [];
   
-  // 1. Check for text mismatch first
   if (lastOptimizedText && pageText !== lastOptimizedText) {
     updateOptStatusUI('dirty');
     return;
   }
 
-  // 2. Scan rules against pageText
   const noteRegex = /\([^)]*Note\s*:[^)]*\)/gi;
   const cleanedText = (pageText || "").replace(noteRegex, "");
 
@@ -226,17 +390,10 @@ function scanUnusedRules(audioProfileToScan, pageText) {
         const word = match[1].trim();
         if (!cleanedText.includes(word)) {
           unusedRuleLines.push({ index, word, line });
-          
           const li = document.createElement('li');
           li.className = 'unused-item';
           li.id = `rule-item-${unusedRuleLines.length - 1}`;
-          
-          li.innerHTML = `
-            <div class="rule-name-wrapper">
-              <span>${word}</span>
-            </div>
-            <span class="rule-status detected">Detected</span>
-          `;
+          li.innerHTML = `<div class="rule-name-wrapper"><span>${word}</span></div><span class="rule-status detected">${t('rule_status_detected')}</span>`;
           unusedListEl.appendChild(li);
         }
       }
@@ -245,147 +402,13 @@ function scanUnusedRules(audioProfileToScan, pageText) {
   
   if (unusedRuleLines.length > 0) {
     applyBtn.style.display = 'block';
-    updateOptStatusUI('unknown', `${unusedRuleLines.length} unused rule(s) detected on page.`);
+    updateOptStatusUI('unknown', unusedRuleLines.length + " " + t('msg_fail_read_page')); // Reusing msg key loosely for demo
   } else {
     updateOptStatusUI('optimized');
   }
 }
 
-document.getElementById('check-opt-btn').addEventListener('click', async () => {
-  const btn = document.getElementById('check-opt-btn');
-  const originalText = btn.textContent;
-  btn.textContent = 'Checking...';
-  btn.disabled = true;
-
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  
-  try {
-    const response = await chrome.tabs.sendMessage(tab.id, { action: 'getOptimizerPageState' });
-    if (response && response.success) {
-      scanUnusedRules(response.audioProfile, response.pageText);
-    } else {
-      updateOptStatusUI('unknown', 'Failed to read page data: ' + (response?.error || 'Unknown error'));
-    }
-  } catch (e) {
-    updateOptStatusUI('unknown', 'Communication error: ' + e.message);
-  } finally {
-    btn.textContent = originalText;
-    btn.disabled = false;
-  }
-});
-
-document.getElementById('apply-opt-btn').addEventListener('click', async () => {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  const applyBtn = document.getElementById('apply-opt-btn');
-  
-  applyBtn.disabled = true;
-  applyBtn.textContent = 'Optimizing...';
-  
-  try {
-    // 1. OPEN DRAWER ONCE
-    await chrome.tabs.sendMessage(tab.id, { action: 'ensureSpeakerPanelOpen' });
-
-    // 2. READ DATA IN OPEN DRAWER
-    const pageData = await chrome.tabs.sendMessage(tab.id, { action: 'peekSpeakerDrawerData' });
-    if (!pageData || !pageData.success) throw new Error("Could not read profile from drawer.");
-
-    const audioProfile = pageData.audioProfile;
-    const lines = audioProfile.split('\n');
-    let resultLines = [];
-    let inRules = false;
-
-    // 3. GET PAGE TEXT (DEDICATED ACTION THAT DOES NOT CLOSE DRAWER)
-    const textState = await chrome.tabs.sendMessage(tab.id, { action: 'getPageText' });
-    const cleanedText = (textState.pageText || "").replace(/\([^)]*Note\s*:[^)]*\)/gi, "");
-
-    // 4. UPDATE UI FOR EACH RULE SEQUENTIALLY
-    for (let i = 0; i < unusedRuleLines.length; i++) {
-      const item = document.getElementById(`rule-item-${i}`);
-      const status = item.querySelector('.rule-status');
-      status.textContent = 'Processing';
-      status.className = 'rule-status processing';
-      
-      await new Promise(r => setTimeout(r, 400)); // Visual pipeline feel
-      
-      status.textContent = 'Deleted';
-      status.className = 'rule-status deleted';
-    }
-
-    // 5. PERFORM ACTUAL FILTERING
-    for (let line of lines) {
-      if (line.includes('Pronunciation Rules')) inRules = true;
-      else if (inRules && line.startsWith('Audio Quality')) inRules = false;
-
-      if (inRules && line.trim().startsWith('- ')) {
-        const match = line.match(/^- ([^:]+):/);
-        if (match) {
-          const word = match[1].trim();
-          if (!cleanedText.includes(word)) continue; 
-        }
-      }
-      resultLines.push(line);
-    }
-
-    // 6. WRITE DATA IN OPEN DRAWER
-    const finalOutput = resultLines.join('\n');
-    await chrome.tabs.sendMessage(tab.id, { action: 'setSpeakerDrawerData', data: finalOutput });
-
-    // 7. RECORD STATE & CLOSE
-    lastOptimizedText = textState.pageText;
-    chrome.storage.local.set({ lastOptimizedText });
-    
-    await new Promise(r => setTimeout(r, 600));
-    await chrome.tabs.sendMessage(tab.id, { action: 'closeSpeakerPanel' });
-    
-    updateOptStatusUI('optimized');
-    applyBtn.style.display = 'none';
-
-  } catch (e) {
-    alert('Error: ' + e.message);
-    await chrome.tabs.sendMessage(tab.id, { action: 'closeSpeakerPanel' });
-  } finally {
-    applyBtn.disabled = false;
-    applyBtn.textContent = 'Optimize';
-  }
-});
-
-document.getElementById('restore-opt-btn').addEventListener('click', async () => {
-  if (!confirm('Restore full profile? This will clear optimization state for current text.')) return;
-  
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  const restoreBtn = document.getElementById('restore-opt-btn');
-  restoreBtn.disabled = true;
-
-  try {
-    const response = await chrome.tabs.sendMessage(tab.id, { action: 'ensureSpeakerPanelOpen' });
-    if (response && response.success) {
-      const setRes = await chrome.tabs.sendMessage(tab.id, { action: 'setAudio', data: config.audioProfile });
-      if (setRes && setRes.success) {
-        lastOptimizedText = "";
-        chrome.storage.local.set({ lastOptimizedText: "" });
-        
-        updateOptStatusUI('unknown', 'Full profile restored. Ready for new Check.');
-        document.getElementById('unused-rules').innerHTML = '';
-        document.getElementById('apply-opt-btn').style.display = 'none';
-        
-        await chrome.tabs.sendMessage(tab.id, { action: 'closeSpeakerPanel' });
-      }
-    }
-  } catch (e) {
-    alert('Error: ' + e.message);
-  } finally {
-    restoreBtn.disabled = false;
-  }
-});
-
-// Load saved lastOptimizedText
-chrome.storage.local.get(['lastOptimizedText'], (result) => {
-  if (result.lastOptimizedText) {
-    lastOptimizedText = result.lastOptimizedText;
-  }
-});
-
-// --- Existing Automation Logic (Generalized tree with Context Satisfaction) ---
+// --- Automation Engine Logic ---
 const stepsConfig = [
   {
     id: 'step-precheck-parent',
@@ -394,9 +417,10 @@ const stepsConfig = [
       {
         id: 'step-model-selector-parent',
         action: 'openModelSelectorDrawer',
+        dataKey: 'ttsModelName',
         children: [
-          { id: 'step-model-filter', action: 'filterAudioModels' },
-          { id: 'step-model-select', action: 'selectTTSModel' }
+          { id: 'step-model-filter', action: 'filterAudioModels', dataKey: 'ttsModelName' },
+          { id: 'step-model-select', action: 'selectTTSModel', dataKey: 'ttsModelName' }
         ]
       }
     ]
@@ -425,12 +449,12 @@ const stepsConfig = [
     ],
     finally: 'closeSpeakerPanel'
   },
-  { id: 'step-text', action: 'setText', dataKey: 'inputText' }
+  { id: 'step-text', action: 'setText', dataKey: 'inputText', isIndependent: true }
 ];
 
 function buildTree(stepDefs, parent = null) {
   return stepDefs.map(def => {
-    const node = { ...def, parent, state: 'pending', _contextActive: false };
+    const node = { ...def, parent, state: 'pending', _contextActive: false, isIndependent: !!def.isIndependent };
     if (def.children) {
       node.children = buildTree(def.children, node);
     }
@@ -450,89 +474,278 @@ function flatten(nodes) {
 flatten(rootSteps);
 
 function initUI() {
-  flatSteps.forEach(node => {
-    // Add visual badge if node has an action and children (is a context manager)
-    if (node.action && node.children) {
+  chrome.storage.local.get(['stepStates', 'lastOptimizedText'], (result) => {
+    const savedStates = result.stepStates || {};
+    if (result.lastOptimizedText) {
+      lastOptimizedText = result.lastOptimizedText;
+    }
+
+    flatSteps.forEach(node => {
+      if (savedStates[node.id]) {
+        node.state = savedStates[node.id];
+        updateStatusUI(node.id, node.state);
+      }
+      
       const el = document.getElementById(node.id);
       if (el) {
         const nameEl = el.querySelector('.step-name');
-        if (nameEl && !nameEl.querySelector('.parent-action-badge')) {
-          const badge = document.createElement('span');
-          badge.className = 'parent-action-badge';
-          badge.textContent = 'Action';
-          nameEl.appendChild(badge);
+        
+        if (nameEl) {
+          if (node.action && node.children && !nameEl.querySelector('.parent-action-badge')) {
+            const badge = document.createElement('span');
+            badge.className = 'parent-action-badge';
+            badge.textContent = t('badge_action');
+            nameEl.appendChild(badge);
+          }
+          if (node.isIndependent && !nameEl.querySelector('.independent-badge')) {
+            const badge = document.createElement('span');
+            badge.className = 'independent-badge';
+            badge.textContent = t('badge_independent');
+            nameEl.appendChild(badge);
+          }
         }
+
+        if (node.id === 'step-text') {
+          el.classList.toggle('disabled', config.insertTTSProject === false);
+        }
+
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          runStep(node.id);
+        });
       }
-    }
-    
-    // Add click listener
-    const el = document.getElementById(node.id);
-    if (el) {
-      el.addEventListener('click', (e) => {
-        e.stopPropagation();
-        runStep(node.id);
-      });
-    }
+    });
+
+    attachGlobalListeners();
+    checkPageState();
   });
 }
 
-// Ensure UI is initialized after DOM ready
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', initUI);
-} else {
-  initUI();
+function attachGlobalListeners() {
+  document.getElementById('start-btn').addEventListener('click', async () => {
+    if (isGlobalProcessing) return;
+    isGlobalProcessing = true;
+    let pipelineFailed = false;
+    try {
+      for (const rootNode of rootSteps) {
+        if (rootNode.id === 'step-text' && config.insertTTSProject === false) continue;
+        if (pipelineFailed && !rootNode.isIndependent) continue;
+
+        const success = await executeNode(rootNode);
+        if (!success && !rootNode.isIndependent) {
+          pipelineFailed = true;
+        }
+      }
+    } finally {
+      isGlobalProcessing = false;
+    }
+  });
+
+  document.getElementById('refresh-btn').addEventListener('click', () => {
+    if (confirm(t('msg_confirm_reset_steps'))) resetSteps();
+  });
+
+  Object.keys(editorIds).forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('input', (e) => {
+      let val = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+      if (e.target.type === 'range' || e.target.type === 'number') {
+        val = parseFloat(val);
+        if (id === 'edit-temp') document.getElementById('temp-display').textContent = val.toFixed(1);
+      }
+      
+      config[editorIds[id]] = val;
+      chrome.storage.local.set({ config });
+
+      if (id === 'setting-insert-sample') {
+        document.getElementById('step-text').classList.toggle('disabled', !val);
+      }
+
+      if (id === 'setting-language') {
+        currentLocale = val;
+        applyTranslations();
+      }
+    });
+  });
+
+  document.getElementById('clean-text-btn').addEventListener('click', async () => {
+    const btn = document.getElementById('clean-text-btn');
+    const originalText = t('btn_clean_tts');
+    btn.textContent = t('msg_cleaning');
+    btn.disabled = true;
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    try {
+      const response = await chrome.tabs.sendMessage(tab.id, { action: 'cleanText' });
+      if (response && response.success) {
+        btn.textContent = t('msg_cleaned');
+        setTimeout(() => { btn.textContent = originalText; btn.disabled = false; }, 1500);
+      } else {
+        alert(t('msg_failed') + (response?.error || 'Unknown error'));
+        btn.textContent = originalText; btn.disabled = false;
+      }
+    } catch (e) {
+      alert(t('msg_comm_error') + e.message);
+      btn.textContent = originalText; btn.disabled = false;
+    }
+  });
+
+  document.getElementById('check-opt-btn').addEventListener('click', async () => {
+    const btn = document.getElementById('check-opt-btn');
+    const originalText = t('btn_check');
+    btn.textContent = t('msg_checking');
+    btn.disabled = true;
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    try {
+      const response = await chrome.tabs.sendMessage(tab.id, { action: 'getOptimizerPageState' });
+      if (response && response.success) scanUnusedRules(response.audioProfile, response.pageText);
+      else updateOptStatusUI('unknown', t('msg_fail_read_page') + (response?.error || 'Unknown error'));
+    } catch (e) {
+      updateOptStatusUI('unknown', t('msg_comm_error') + e.message);
+    } finally {
+      btn.textContent = originalText; btn.disabled = false;
+    }
+  });
+
+  document.getElementById('apply-opt-btn').addEventListener('click', async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const applyBtn = document.getElementById('apply-opt-btn');
+    applyBtn.disabled = true;
+    applyBtn.textContent = t('msg_optimizing');
+    try {
+      await chrome.tabs.sendMessage(tab.id, { action: 'ensureSpeakerPanelOpen' });
+      const pageData = await chrome.tabs.sendMessage(tab.id, { action: 'peekSpeakerDrawerData' });
+      if (!pageData || !pageData.success) throw new Error(t('msg_fail_read_drawer'));
+
+      const audioProfile = pageData.audioProfile;
+      const lines = audioProfile.split('\n');
+      let resultLines = [];
+      let inRules = false;
+
+      const textState = await chrome.tabs.sendMessage(tab.id, { action: 'getPageText' });
+      const cleanedText = (textState.pageText || "").replace(/\([^)]*Note\s*:[^)]*\)/gi, "");
+
+      for (let i = 0; i < unusedRuleLines.length; i++) {
+        const item = document.getElementById(`rule-item-${i}`);
+        const status = item.querySelector('.rule-status');
+        status.textContent = t('rule_status_processing');
+        status.className = 'rule-status processing';
+        await new Promise(r => setTimeout(r, 400));
+        status.textContent = t('rule_status_deleted');
+        status.className = 'rule-status deleted';
+      }
+
+      for (let line of lines) {
+        if (line.includes('Pronunciation Rules')) inRules = true;
+        else if (inRules && line.startsWith('Audio Quality')) inRules = false;
+        if (inRules && line.trim().startsWith('- ')) {
+          const match = line.match(/^- ([^:]+):/);
+          if (match) {
+            const word = match[1].trim();
+            if (!cleanedText.includes(word)) continue; 
+          }
+        }
+        resultLines.push(line);
+      }
+
+      await chrome.tabs.sendMessage(tab.id, { action: 'setSpeakerDrawerData', data: resultLines.join('\n') });
+      lastOptimizedText = textState.pageText;
+      chrome.storage.local.set({ lastOptimizedText });
+      await new Promise(r => setTimeout(r, 600));
+      await chrome.tabs.sendMessage(tab.id, { action: 'closeSpeakerPanel' });
+      updateOptStatusUI('optimized');
+      applyBtn.style.display = 'none';
+    } catch (e) {
+      alert('Error: ' + e.message);
+      await chrome.tabs.sendMessage(tab.id, { action: 'closeSpeakerPanel' });
+    } finally {
+      applyBtn.disabled = false;
+      applyBtn.textContent = t('btn_optimize');
+    }
+  });
+
+  document.getElementById('restore-opt-btn').addEventListener('click', async () => {
+    if (!confirm(t('msg_confirm_restore_full'))) return;
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const restoreBtn = document.getElementById('restore-opt-btn');
+    restoreBtn.disabled = true;
+    try {
+      const response = await chrome.tabs.sendMessage(tab.id, { action: 'ensureSpeakerPanelOpen' });
+      if (response && response.success) {
+        const setRes = await chrome.tabs.sendMessage(tab.id, { action: 'setAudio', data: config.audioProfile });
+        if (setRes && setRes.success) {
+          lastOptimizedText = "";
+          chrome.storage.local.set({ lastOptimizedText: "" });
+          updateOptStatusUI('unknown', t('msg_full_restored'));
+          document.getElementById('unused-rules').innerHTML = '';
+          document.getElementById('apply-opt-btn').style.display = 'none';
+          await chrome.tabs.sendMessage(tab.id, { action: 'closeSpeakerPanel' });
+        }
+      }
+    } catch (e) { alert('Error: ' + e.message); } 
+    finally { restoreBtn.disabled = false; }
+  });
+
+  document.getElementById('backup-btn').addEventListener('click', backupSettings);
+  document.getElementById('restore-btn').addEventListener('click', () => document.getElementById('restore-file-input').click());
+  document.getElementById('restore-file-input').addEventListener('change', (e) => {
+    restoreSettings(e.target.files[0]);
+    e.target.value = '';
+  });
+  document.getElementById('reset-settings-btn').addEventListener('click', resetSettings);
+  document.getElementById('copy-btn').addEventListener('click', () => {
+    const text = document.getElementById('copy-text');
+    text.select();
+    document.execCommand('copy');
+  });
 }
 
-// Get the true prerequisite by evaluating preceding siblings across the tree
-function getEffectivePrerequisite(node) {
-  if (!node.parent) {
-    const siblings = rootSteps;
-    const idx = siblings.findIndex(n => n.id === node.id);
-    if (idx === 0) return null;
-    return siblings[idx - 1];
-  } else {
-    const siblings = node.parent.children;
-    const idx = siblings.findIndex(n => n.id === node.id);
-    if (idx === 0) {
-      return getEffectivePrerequisite(node.parent);
-    }
-    return siblings[idx - 1];
+async function checkPageState() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab || !tab.url.includes('aistudio.google.com')) {
+    const hasProgress = flatSteps.some(n => n.id !== 'step-tab' && n.state !== 'pending');
+    if (hasProgress) resetSteps();
+    return;
   }
+  try {
+    const response = await chrome.tabs.sendMessage(tab.id, { action: 'checkPageState' });
+    if (response && response.success) {
+      const hasProgress = flatSteps.some(n => n.id !== 'step-tab' && n.state !== 'pending');
+      if (response.resetRequired && hasProgress) resetSteps();
+      else if (!response.landingButtonVisible && !response.sceneVisible && hasProgress) resetSteps();
+    }
+  } catch (e) {}
+}
+
+function resetSteps() {
+  flatSteps.forEach(node => { node.state = 'pending'; node._contextActive = false; updateStatusUI(node.id, 'pending'); });
+  chrome.storage.local.set({ stepStates: {} });
+  hideClipboard();
 }
 
 function updateStatusUI(id, status) {
   const el = document.querySelector(`#${id} .status`);
-  if (el) {
-    el.textContent = status.charAt(0).toUpperCase() + status.slice(1);
-    el.className = `status ${status}`;
-  }
+  if (el) { el.textContent = t('status_' + status); el.className = `status ${status}`; }
 }
 
 function setState(node, state, bubble = true) {
   node.state = state;
   updateStatusUI(node.id, state);
-  if (bubble && node.parent) {
-    evaluateParentState(node.parent);
-  }
+  if (bubble && node.parent) evaluateParentState(node.parent);
 }
 
 function evaluateParentState(parent) {
   const children = parent.children;
   if (!children) return;
-
   const allSuccess = children.every(c => c.state === 'success');
   const anyFailure = children.some(c => c.state === 'failure');
   const anyProcessing = children.some(c => c.state === 'processing');
   const anySuccess = children.some(c => c.state === 'success');
-  
   let newState = 'pending';
   if (anyFailure) newState = 'failure';
   else if (allSuccess) newState = 'success';
   else if (anyProcessing || anySuccess) newState = 'processing';
-  
-  // Keep processing if the parent is explicitly performing its context action
   if (parent._internalProcessing) newState = 'processing';
-
   if (parent.state !== newState) {
     parent.state = newState;
     updateStatusUI(parent.id, newState);
@@ -543,29 +756,18 @@ function evaluateParentState(parent) {
 async function ensureContext(node) {
   const ancestors = [];
   let curr = node.parent;
-  while (curr) {
-    if (curr.action) ancestors.unshift(curr);
-    curr = curr.parent;
-  }
-
+  while (curr) { if (curr.action) ancestors.unshift(curr); curr = curr.parent; }
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   for (const anc of ancestors) {
     if (!anc._contextActive) {
       anc._internalProcessing = true;
       setState(anc, 'processing', true);
       try {
-        const response = await chrome.tabs.sendMessage(tab.id, { action: anc.action });
-        if (response && response.success) {
-          anc._contextActive = true;
-          // No redundant delay here; content.js handles its own animation wait
-        } else {
-          setState(anc, 'failure', true);
-          throw new Error(`Failed to open context: ${anc.id}`);
-        }
-      } finally {
-        anc._internalProcessing = false;
-        evaluateParentState(anc); 
-      }
+        const data = anc.dataKey ? config[anc.dataKey] : (anc.data || '');
+        const response = await chrome.tabs.sendMessage(tab.id, { action: anc.action, data });
+        if (response && response.success) anc._contextActive = true;
+        else { setState(anc, 'failure', true); throw new Error(`Failed to open context: ${anc.id}`); }
+      } finally { anc._internalProcessing = false; evaluateParentState(anc); }
     }
   }
 }
@@ -573,94 +775,70 @@ async function ensureContext(node) {
 async function cleanupContext(node) {
   const ancestors = [];
   let curr = node.parent;
-  while (curr) {
-    if (curr.finally) ancestors.push(curr);
-    curr = curr.parent;
-  }
-
+  while (curr) { if (curr.finally) ancestors.push(curr); curr = curr.parent; }
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   for (const anc of ancestors) {
     if (anc._contextActive) {
       const response = await chrome.tabs.sendMessage(tab.id, { action: anc.finally });
-      // Only set to false if we are sure it closed (or attempted to)
-      if (response && response.success) {
-        anc._contextActive = false;
-      }
+      if (response && response.success) anc._contextActive = false;
       evaluateParentState(anc);
     }
   }
 }
 
 async function executeNode(node, isBatch = false) {
+  if (node.id === 'step-text' && config.insertTTSProject === false) return true;
+
   const el = document.getElementById(node.id);
   if (el) el.classList.add('active');
-  
-  // 1. Prepare UI Context if individual run
   if (!isBatch && node.parent) {
-    try {
-      await ensureContext(node);
-    } catch (e) {
-      if (el) el.classList.remove('active');
-      return false;
-    }
+    try { await ensureContext(node); } catch (e) { if (el) el.classList.remove('active'); return false; }
   }
-
   setState(node, 'processing', true);
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  
   try {
-    // 2. Run self action
+    let isAlreadySet = false;
     if (node.action) {
       let response;
       if (node.action === 'checkTab') {
-        response = tab.url.includes('aistudio.google.com') ? { success: true } : { success: false };
+        response = tab.url.includes('aistudio.google.com') ? { success: true } : { success: false, error: "Please open Google AI Studio." };
       } else {
-        const data = node.dataKey ? config[node.dataKey] : (node.data || '');
+        let data = node.id === 'step-director' ? { style: config.voiceStyle, pace: config.voicePace } :
+                   (node.id === 'step-voice' ? config.voiceName : (node.dataKey ? config[node.dataKey] : (node.data || '')));
         response = await chrome.tabs.sendMessage(tab.id, { action: node.action, data });
       }
-      
       if (!response || !response.success) {
         setState(node, 'failure', true);
         if (el) el.classList.remove('active');
-        if (!node.children) showClipboard(node.dataKey ? config[node.dataKey] : (node.data || ''));
+        if (!node.children) showClipboard(response?.error || (node.dataKey ? config[node.dataKey] : (node.data || '')));
         if (!isBatch) await cleanupContext(node);
         return false;
       }
-
+      if (response && response.alreadySet) isAlreadySet = true;
       if (node.children) node._contextActive = true;
     }
-    
-    // 3. Run children sequentially
     if (node.children) {
-      for (const child of node.children) {
-        const success = await executeNode(child, true);
-        if (!success) {
-          if (el) el.classList.remove('active');
-          if (!isBatch) await cleanupContext(node);
-          return false;
+      if (isAlreadySet) {
+        const markSuccess = (n) => { setState(n, 'success', false); if (n.children) n.children.forEach(markSuccess); };
+        node.children.forEach(markSuccess);
+      } else {
+        for (const child of node.children) {
+          if (!(await executeNode(child, true))) {
+            if (el) el.classList.remove('active');
+            if (!isBatch) await cleanupContext(node);
+            return false;
+          }
         }
       }
     }
-    
-    // 4. Run finally action (only for the node that was actually clicked)
     if (node.finally && !isBatch) {
       const response = await chrome.tabs.sendMessage(tab.id, { action: node.finally });
-      if (response && response.success) {
-        node._contextActive = false;
-      }
+      if (response && response.success) node._contextActive = false;
     }
-    
-    // 5. Cleanup context if this was a standalone child run
-    // Moved BEFORE setState to ensure Success badge only appears AFTER the delay
-    if (!isBatch && node.parent) {
-      await cleanupContext(node);
-    }
-
+    if (!isBatch && node.parent) await cleanupContext(node);
     setState(node, 'success', true);
     if (el) el.classList.remove('active');
-    
     return true;
-    
   } catch (e) {
     setState(node, 'failure', true);
     if (el) el.classList.remove('active');
@@ -670,47 +848,43 @@ async function executeNode(node, isBatch = false) {
 }
 
 let isGlobalProcessing = false;
-
 const runStep = async (stepId) => {
   if (isGlobalProcessing) return;
-  isGlobalProcessing = true;
   
+  const node = flatSteps.find(n => n.id === stepId);
+  if (node.id === 'step-text' && config.insertTTSProject === false) return;
+
+  isGlobalProcessing = true;
   try {
-    const node = flatSteps.find(n => n.id === stepId);
     const prereq = getEffectivePrerequisite(node);
-    if (prereq && prereq.state !== 'success') {
-      alert(`Please complete the prerequisite: ${prereq.id}`);
-      return;
-    }
+    if (prereq && prereq.state !== 'success') { alert(t('msg_prereq_required') + t(prereq.id.replace(/-/g, '_'))); return; }
     await executeNode(node);
-  } finally {
-    isGlobalProcessing = false;
-  }
+  } finally { isGlobalProcessing = false; }
 };
 
-document.getElementById('start-btn').addEventListener('click', async () => {
-  if (isGlobalProcessing) return;
-  isGlobalProcessing = true;
-  
-  try {
-    for (const rootNode of rootSteps) {
-      const success = await executeNode(rootNode);
-      if (!success) break;
-    }
-  } finally {
-    isGlobalProcessing = false;
+function getEffectivePrerequisite(node) {
+  if (node.isIndependent) return null;
+
+  if (!node.parent) {
+    const idx = rootSteps.findIndex(n => n.id === node.id);
+    return idx === 0 ? null : rootSteps[idx - 1];
   }
-});
+  const idx = node.parent.children.findIndex(n => n.id === node.id);
+  return idx === 0 ? getEffectivePrerequisite(node.parent) : node.parent.children[idx - 1];
+}
 
 function showClipboard(data) {
   const area = document.getElementById('clipboard-area');
   const text = document.getElementById('copy-text');
-  area.style.display = 'block';
+  document.body.classList.add('has-clipboard');
   text.value = typeof data === 'object' ? JSON.stringify(data, null, 2) : data;
+  if (document.querySelector('.tab-btn.active')?.dataset.tab === 'automation') area.style.display = 'block';
 }
 
-document.getElementById('copy-btn').addEventListener('click', () => {
-  const text = document.getElementById('copy-text');
-  text.select();
-  document.execCommand('copy');
-});
+function hideClipboard() {
+  document.getElementById('clipboard-area').style.display = 'none';
+  document.body.classList.remove('has-clipboard');
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initializeConfig);
+else initializeConfig();

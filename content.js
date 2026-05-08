@@ -31,13 +31,15 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   const { action, data } = request;
 
   const handlers = {
-    openModelSelectorDrawer: async () => {
+    openModelSelectorDrawer: async (modelName) => {
+      const targetModel = modelName || 'gemini-2.5-pro-preview-tts';
       // 1. URL check first (Primary)
-      if (window.location.href.includes('model=gemini-2.5-pro-preview-tts')) return { success: true, alreadySet: true };
+      if (window.location.href.includes(`model=${targetModel}`)) return { success: true, alreadySet: true };
 
       // 2. GUI check
       const subtitle = document.querySelector('button.model-selector-card [data-test-id="model-name"]');
-      if (subtitle && subtitle.textContent.includes('gemini-2.5-pro-preview-tts')) return { success: true, alreadySet: true };
+      const targetDisplayApprox = targetModel.replace(/-/g, ' ').toLowerCase();
+      if (subtitle && subtitle.textContent.toLowerCase().includes(targetDisplayApprox)) return { success: true, alreadySet: true };
 
       // 3. Automation fallback: Open Drawer
       const card = document.querySelector('button.model-selector-card');
@@ -48,31 +50,30 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     },
 
     filterAudioModels: async () => {
-      // Skip if parent found it already set
-      if (window.location.href.includes('model=gemini-2.5-pro-preview-tts')) return { success: true };
-      
+      // Just click Audio filter chip if visible
       const filterChips = Array.from(document.querySelectorAll('button[variant="filter-chip"]'));
       const audioChip = filterChips.find(c => c.textContent.trim().includes("Audio"));
       if (audioChip) {
         audioChip.click();
-        return { success: true }; // No internal delay in child action
+        return { success: true }; 
       }
       return { success: false, error: "Audio filter chip not found." };
     },
 
-    selectTTSModel: async () => {
+    selectTTSModel: async (modelName) => {
+      const targetModel = modelName || 'gemini-2.5-pro-preview-tts';
       // Skip if already set
-      if (window.location.href.includes('model=gemini-2.5-pro-preview-tts')) return { success: true };
+      if (window.location.href.includes(`model=${targetModel}`)) return { success: true };
 
-      const modelBtn = document.getElementById('model-carousel-row-models/gemini-2.5-pro-preview-tts') ||
+      const modelBtn = document.getElementById(`model-carousel-row-models/${targetModel}`) ||
                        Array.from(document.querySelectorAll('button.content-button'))
-                            .find(b => b.textContent.includes("Gemini 2.5 Pro Preview TTS"));
+                            .find(b => b.textContent.toLowerCase().includes(targetModel.toLowerCase()));
       
       if (modelBtn) {
         modelBtn.click();
-        return { success: true }; // Delay for switch will be handled by subsequent step prerequisites if any
+        return { success: true }; 
       }
-      return { success: false, error: "Failed to find 'Gemini 2.5 Pro Preview TTS' in the drawer." };
+      return { success: false, error: `Failed to find '${targetModel}' in the drawer.` };
     },
 
     setScene: async (data) => {
@@ -186,7 +187,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     },
 
     setVoice: async (data) => {
-      const voiceName = "Enceladus"; 
+      const voiceName = data || "Enceladus"; 
       for (let i = 0; i < 10; i++) {
         const voiceCard = document.querySelector(`.voice-card[data-voice-name="${voiceName}"]`) ||
                           Array.from(document.querySelectorAll('.voice-card')).find(c => c.textContent.includes(voiceName));
@@ -317,23 +318,46 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     },
 
     setText: async (data) => {
-      const textareas = Array.from(document.querySelectorAll('textarea'))
-        .filter(t => isVisible(t) && !t.closest('mat-dialog-container, .mdc-dialog'));
+      const mainArea = await findMainTTSArea();
+      if (mainArea) return { success: await injectValue(mainArea, data) };
+      return { success: false, error: "Main TTS textarea not found." };
+    },
+
+    cleanText: async () => {
+      try {
+        const area = await findMainTTSArea();
+        if (!area) return { success: false, error: "TTS Textarea not found." };
+
+        const lines = area.value.split('\n');
+        const cleanedLines = lines.map(line => {
+          // 1. Remove verse numbers like "1. ", "12. " at start
+          let cleaned = line.replace(/^\d+\.\s*/, '');
+          // 2. Remove '○' if it's now at the start (after removing verse number) or originally at start
+          if (cleaned.startsWith('○')) {
+            cleaned = cleaned.substring(1).trim();
+          }
+          return cleaned;
+        });
+
+        return { success: await injectValue(area, cleanedLines.join('\n')) };
+      } catch (e) {
+        return { success: false, error: e.message };
+      }
+    },
+
+    checkPageState: async () => {
+
+      // Check if the page is in a state that matches current progress.
+      const landingButton = Array.from(document.querySelectorAll('button.text-input-container'))
+        .find(b => b.textContent.trim().includes("Turn text into natural-sounding speech"));
       
       const sceneEl = findElementByLabel(["Scene", "장면"]);
-      const contextEl = findElementByLabel(["Sample context", "샘플 컨텍스트"]);
       
-      const candidates = textareas.filter(t => t !== sceneEl && t !== contextEl);
-      const mainArea = candidates.length > 0 
-        ? candidates.reduce((prev, current) => {
-            const prevLen = (prev.value?.length || 0) + (prev.placeholder?.length || 0);
-            const currLen = (current.value?.length || 0) + (current.placeholder?.length || 0);
-            return prevLen < currLen ? current : prev;
-          })
-        : null;
-
-      if (mainArea) return { success: await injectValue(mainArea, data) };
-      return { success: false };
+      // If landing button is present AND scene field is NOT present, we are at the landing state.
+      // If BOTH are missing, the page might be loading or in an unknown state.
+      // We consider "resetRequired" true if we are at the landing state,
+      // because progress beyond model selection depends on the editor being open.
+      return { success: true, resetRequired: (!!landingButton && !sceneEl) };
     }
   };
 
@@ -402,26 +426,27 @@ async function waitForField(labels) {
 
 async function injectValue(el, value) {
   if (!el) return false;
+  const safeValue = value || "";
   
   el.focus();
   await new Promise(r => setTimeout(r, 100));
 
-  el.value = value;
+  el.value = safeValue;
   el.dispatchEvent(new Event('input', { bubbles: true }));
   el.dispatchEvent(new Event('change', { bubbles: true }));
   
   if (el.getAttribute('contenteditable') === 'true') {
-    el.innerText = value;
+    el.innerText = safeValue;
     el.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
   await new Promise(r => setTimeout(r, 200));
   const currentVal = el.value || el.innerText || "";
   
-  if (currentVal.length < value.length * 0.5) {
+  if (currentVal.length < safeValue.length * 0.5) {
     try {
       el.select();
-      document.execCommand('insertText', false, value);
+      document.execCommand('insertText', false, safeValue);
       el.dispatchEvent(new Event('input', { bubbles: true }));
     } catch (e) {
       console.error("execCommand failed", e);
@@ -473,4 +498,21 @@ function findElementByLabel(labels) {
 
 function isVisible(el) {
   return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+}
+
+async function findMainTTSArea() {
+  const textareas = Array.from(document.querySelectorAll('textarea'))
+    .filter(t => isVisible(t) && !t.closest('mat-dialog-container, .mdc-dialog'));
+
+  const sceneEl = findElementByLabel(["Scene", "장면"]);
+  const contextEl = findElementByLabel(["Sample context", "샘플 컨텍스트"]);
+
+  const candidates = textareas.filter(t => t !== sceneEl && t !== contextEl);
+  if (candidates.length === 0) return null;
+
+  return candidates.reduce((prev, current) => {
+    const prevLen = (prev.value?.length || 0) + (prev.placeholder?.length || 0);
+    const currLen = (current.value?.length || 0) + (current.placeholder?.length || 0);
+    return prevLen < currLen ? current : prev;
+  });
 }
